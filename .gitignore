@@ -14,3 +14,6 @@ __pycache__/
 
 # VS Code settings
 .vscode/
+# Member 4 local demo and backup files
+*.bak
+RUNBOOK/repair_history.jsonl
