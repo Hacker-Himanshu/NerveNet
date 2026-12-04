@@ -1,6 +1,14 @@
-
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import {
+  ShieldCheck,
+  Lock,
+  AlertTriangle,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  Play,
+} from "lucide-react";
 
 type Runbook = {
   id: string;
@@ -36,6 +44,7 @@ const runbooks: Runbook[] = [
       "Identify the affected switch.",
       "Check interface and uplink status.",
       "Inspect connectivity and interface error counters.",
+      "Request human approval before a corrective action.",
       "Generate a diagnostic report.",
       "Verify connectivity after any approved corrective action.",
     ],
@@ -108,6 +117,8 @@ const categories = [
 function Runbooks() {
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
+  const [activeSafetyFilter, setActiveSafetyFilter] = useState("All");
+
   const [selectedRunbook, setSelectedRunbook] =
     useState<Runbook | null>(null);
 
@@ -125,6 +136,13 @@ function Runbooks() {
         activeCategory === "All" ||
         runbook.category === activeCategory;
 
+      const safetyType =
+        runbook.risk === "Low" ? "Safe" : "Restricted";
+
+      const matchesSafety =
+        activeSafetyFilter === "All" ||
+        safetyType === activeSafetyFilter;
+
       const searchContent =
         `${runbook.id} ${runbook.title} ${runbook.description} ${runbook.category}`.toLowerCase();
 
@@ -132,22 +150,40 @@ function Runbooks() {
         search.toLowerCase()
       );
 
-      return matchesCategory && matchesSearch;
+      return (
+        matchesCategory &&
+        matchesSafety &&
+        matchesSearch
+      );
     });
-  }, [search, activeCategory]);
+  }, [search, activeCategory, activeSafetyFilter]);
+
+  const safeRunbooks = runbooks.filter(
+    (item) => item.risk === "Low"
+  ).length;
+
+  const restrictedRunbooks = runbooks.filter(
+    (item) => item.risk !== "Low"
+  ).length;
 
   const getRiskStyle = (risk: string) => {
     switch (risk) {
       case "High":
-        return "bg-[#713A30]/35 text-[#E0B2A7] border-[#8B493B]/50";
+        return "bg-red-500/10 text-red-300 border-red-500/30";
+
       case "Medium":
-        return "bg-[#36393A]/70 text-[#F3F1ED] border-[#858987]/35";
+        return "bg-amber-500/10 text-amber-300 border-amber-500/30";
+
       case "Low":
-        return "bg-[#202224]/70 text-[#B5B5B0] border-[#858987]/25";
+        return "bg-emerald-500/10 text-emerald-300 border-emerald-500/30";
+
       default:
-        return "bg-[#36393A] text-[#F3F1ED]";
+        return "bg-white/[0.06] text-gray-300 border-white/10";
     }
   };
+
+  const isRestricted = (runbook: Runbook) =>
+    runbook.risk !== "Low";
 
   const resetExecution = () => {
     setExecutionStatus("idle");
@@ -178,7 +214,7 @@ function Runbooks() {
 
     if (!step) return;
 
-    // Pause before sensitive actions requiring human approval.
+    // Restricted workflows pause at approval checkpoints.
     if (step.toLowerCase().includes("approval")) {
       setExecutionStatus("waiting");
       return;
@@ -199,7 +235,9 @@ function Runbooks() {
   };
 
   const approveAction = () => {
-    if (!selectedRunbook) return;
+    if (!selectedRunbook || executionStatus !== "waiting") {
+      return;
+    }
 
     const updatedStatuses = [...stepStatuses];
     updatedStatuses[currentStep] = "completed";
@@ -217,6 +255,8 @@ function Runbooks() {
   };
 
   const rejectAction = () => {
+    if (executionStatus !== "waiting") return;
+
     setExecutionStatus("rejected");
   };
 
@@ -233,12 +273,16 @@ function Runbooks() {
     switch (executionStatus) {
       case "running":
         return "Simulation in progress";
+
       case "waiting":
         return "Waiting for approval";
+
       case "complete":
         return "Simulation completed";
+
       case "rejected":
         return "Action rejected";
+
       default:
         return "Not started";
     }
@@ -247,13 +291,17 @@ function Runbooks() {
   const getExecutionStyle = () => {
     switch (executionStatus) {
       case "waiting":
-        return "bg-[#713A30]/35 text-[#E0B2A7] border-[#8B493B]/50";
+        return "bg-amber-500/10 text-amber-300 border-amber-500/30";
+
       case "complete":
-        return "bg-[#36393A] text-[#F3F1ED] border-[#858987]/40";
+        return "bg-emerald-500/10 text-emerald-300 border-emerald-500/30";
+
       case "rejected":
-        return "bg-[#713A30]/25 text-[#E0B2A7] border-[#8B493B]/40";
+        return "bg-red-500/10 text-red-300 border-red-500/30";
+
       case "running":
         return "bg-[#36393A]/80 text-[#C28A7C] border-[#8B493B]/35";
+
       default:
         return "bg-white/[0.06] text-gray-300 border-white/10";
     }
@@ -289,51 +337,77 @@ function Runbooks() {
         </div>
       </section>
 
-      {/* SUMMARY CARDS */}
+      {/* SAFETY SUMMARY */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {[
-          {
-            title: "Total Runbooks",
-            value: runbooks.length,
-            icon: "▤",
-          },
-          {
-            title: "High Risk",
-            value: runbooks.filter(
-              (item) => item.risk === "High"
-            ).length,
-            icon: "⚠",
-          },
-          {
-            title: "Low Risk",
-            value: runbooks.filter(
-              (item) => item.risk === "Low"
-            ).length,
-            icon: "✓",
-          },
-        ].map((stat, index) => (
-          <motion.div
-            key={stat.title}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.08 }}
-            className="glass-card rounded-2xl p-5 text-[#F3F1ED]"
-          >
-            <div className="flex justify-between items-center">
-              <p className="text-sm font-medium text-gray-400">
-                {stat.title}
-              </p>
 
-              <span className="w-10 h-10 rounded-xl bg-[#713A30]/25 border border-[#8B493B]/30 flex items-center justify-center text-lg text-[#C28A7C]">
-                {stat.icon}
-              </span>
-            </div>
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card rounded-2xl p-5 border border-white/[0.08]"
+        >
+          <div className="flex justify-between items-center">
+            <p className="text-sm text-gray-400">
+              Total Runbooks
+            </p>
 
-            <h2 className="text-3xl font-bold mt-4">
-              {stat.value.toString().padStart(2, "0")}
-            </h2>
-          </motion.div>
-        ))}
+            <BookIcon />
+          </div>
+
+          <h2 className="text-3xl font-bold mt-4 text-white">
+            {runbooks.length.toString().padStart(2, "0")}
+          </h2>
+
+          <p className="text-xs text-gray-500 mt-2">
+            Available workflows
+          </p>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.08 }}
+          className="glass-card rounded-2xl p-5 border border-emerald-500/20"
+        >
+          <div className="flex justify-between items-center">
+            <p className="text-sm text-gray-400">
+              Safe Runbooks
+            </p>
+
+            <ShieldCheck className="text-emerald-300" size={22} />
+          </div>
+
+          <h2 className="text-3xl font-bold mt-4 text-emerald-300">
+            {safeRunbooks.toString().padStart(2, "0")}
+          </h2>
+
+          <p className="text-xs text-gray-500 mt-2">
+            Low-risk diagnostic workflows
+          </p>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.16 }}
+          className="glass-card rounded-2xl p-5 border border-red-500/20"
+        >
+          <div className="flex justify-between items-center">
+            <p className="text-sm text-gray-400">
+              Restricted Runbooks
+            </p>
+
+            <Lock className="text-red-300" size={22} />
+          </div>
+
+          <h2 className="text-3xl font-bold mt-4 text-red-300">
+            {restrictedRunbooks.toString().padStart(2, "0")}
+          </h2>
+
+          <p className="text-xs text-gray-500 mt-2">
+            Human approval required for sensitive actions
+          </p>
+        </motion.div>
+
       </section>
 
       {/* RUNBOOK LIBRARY */}
@@ -347,7 +421,7 @@ function Runbooks() {
             </h2>
 
             <p className="text-sm text-gray-400 mt-1">
-              Select a runbook to inspect its workflow.
+              Select a runbook to inspect its workflow and safety policy.
             </p>
           </div>
 
@@ -359,6 +433,31 @@ function Runbooks() {
             aria-label="Search runbooks"
             className="glass-input w-full lg:w-80 px-4 py-3 rounded-xl text-sm outline-none"
           />
+        </div>
+
+        {/* SAFETY FILTER */}
+        <div className="mb-6">
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">
+            Safety classification
+          </p>
+
+          <div className="flex gap-2 overflow-x-auto pb-2">
+            {["All", "Safe", "Restricted"].map((filter) => (
+              <button
+                type="button"
+                key={filter}
+                onClick={() => setActiveSafetyFilter(filter)}
+                aria-pressed={activeSafetyFilter === filter}
+                className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium border transition ${
+                  activeSafetyFilter === filter
+                    ? "bg-[#713A30]/80 border-[#8B493B] text-white"
+                    : "bg-[#202224]/50 border-white/[0.08] text-gray-400 hover:bg-[#36393A]"
+                }`}
+              >
+                {filter}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* CATEGORY FILTER */}
@@ -428,9 +527,29 @@ function Runbooks() {
                       {runbook.description}
                     </p>
 
+                    <div className="flex flex-wrap gap-2 mt-4">
+                      {isRestricted(runbook) ? (
+                        <span className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-300">
+                          <Lock size={13} />
+                          Restricted · Approval required
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300">
+                          <ShieldCheck size={13} />
+                          Safe · Diagnostic workflow
+                        </span>
+                      )}
+                    </div>
+
                     <div className="flex flex-wrap gap-4 mt-4 text-xs text-gray-400">
-                      <span>◷ {runbook.estimatedTime}</span>
-                      <span>▤ {runbook.steps.length} workflow steps</span>
+                      <span className="flex items-center gap-1">
+                        <Clock size={13} />
+                        {runbook.estimatedTime}
+                      </span>
+
+                      <span>
+                        {runbook.steps.length} workflow steps
+                      </span>
                     </div>
                   </div>
 
@@ -461,6 +580,7 @@ function Runbooks() {
                   onClick={() => {
                     setSearch("");
                     setActiveCategory("All");
+                    setActiveSafetyFilter("All");
                   }}
                   className="mt-4 text-sm text-[#C28A7C] hover:text-white transition"
                 >
@@ -474,22 +594,26 @@ function Runbooks() {
 
       {/* SAFETY NOTICE */}
       <section className="glass-card rounded-xl p-5 flex gap-3">
-        <span className="text-xl text-[#C28A7C]">🛡️</span>
+        <ShieldCheck
+          size={22}
+          className="shrink-0 text-[#C28A7C]"
+        />
 
         <div>
           <h3 className="font-semibold text-[#F3F1ED]">
-            Validated Runbook Execution
+            Controlled Runbook Execution
           </h3>
 
           <p className="text-sm text-gray-400 mt-1">
-            Runbooks describe predefined workflows. Sensitive operations
-            require human approval. The execution simulator is a frontend
-            demonstration and does not execute real commands.
+            Low-risk workflows are classified as safe diagnostic
+            workflows. Medium- and high-risk workflows are restricted.
+            Sensitive actions require human approval. This frontend
+            simulator does not execute real network commands.
           </p>
         </div>
       </section>
 
-      {/* RUNBOOK DETAILS AND EXECUTION MODAL */}
+      {/* RUNBOOK DETAILS MODAL */}
       <AnimatePresence>
         {selectedRunbook && (
           <motion.div
@@ -536,7 +660,7 @@ function Runbooks() {
                 </button>
               </div>
 
-              {/* RISK AND TIME */}
+              {/* RISK AND SAFETY */}
               <div className="flex flex-wrap gap-2 mt-5">
                 <span
                   className={`px-3 py-1 rounded-full border text-xs font-semibold ${getRiskStyle(
@@ -547,8 +671,21 @@ function Runbooks() {
                 </span>
 
                 <span className="px-3 py-1 rounded-full bg-white/[0.07] border border-white/[0.08] text-xs text-gray-300">
-                  ◷ {selectedRunbook.estimatedTime}
+                  <Clock size={12} className="inline mr-1" />
+                  {selectedRunbook.estimatedTime}
                 </span>
+
+                {isRestricted(selectedRunbook) ? (
+                  <span className="px-3 py-1 rounded-full bg-red-500/10 border border-red-500/20 text-xs text-red-300">
+                    <Lock size={12} className="inline mr-1" />
+                    Restricted workflow
+                  </span>
+                ) : (
+                  <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300">
+                    <ShieldCheck size={12} className="inline mr-1" />
+                    Safe diagnostic workflow
+                  </span>
+                )}
               </div>
 
               {/* DESCRIPTION */}
@@ -571,6 +708,40 @@ function Runbooks() {
                 <p className="text-sm mt-2 text-gray-200">
                   {selectedRunbook.trigger}
                 </p>
+              </div>
+
+              {/* SAFETY POLICY */}
+              <div
+                className={`rounded-xl p-4 mt-5 border ${
+                  isRestricted(selectedRunbook)
+                    ? "bg-red-500/5 border-red-500/20"
+                    : "bg-emerald-500/5 border-emerald-500/20"
+                }`}
+              >
+                <div className="flex gap-3 items-start">
+                  {isRestricted(selectedRunbook) ? (
+                    <Lock size={20} className="text-red-300 shrink-0" />
+                  ) : (
+                    <ShieldCheck
+                      size={20}
+                      className="text-emerald-300 shrink-0"
+                    />
+                  )}
+
+                  <div>
+                    <p className="font-semibold text-sm">
+                      {isRestricted(selectedRunbook)
+                        ? "Restricted Execution Policy"
+                        : "Safe Diagnostic Policy"}
+                    </p>
+
+                    <p className="text-sm text-gray-300 mt-2 leading-relaxed">
+                      {isRestricted(selectedRunbook)
+                        ? "This workflow is restricted. Sensitive corrective actions must stop at an approval checkpoint. No sensitive action may continue without authorization."
+                        : "This is a low-risk diagnostic workflow. It may collect and inspect information in the approved environment. This classification does not authorize arbitrary repairs or infrastructure changes."}
+                    </p>
+                  </div>
+                </div>
               </div>
 
               {/* WORKFLOW STEPS */}
@@ -622,7 +793,7 @@ function Runbooks() {
                           )}
 
                           {isCurrent && executionStatus === "waiting" && (
-                            <p className="text-xs text-[#E0B2A7] mt-2">
+                            <p className="text-xs text-amber-300 mt-2">
                               Human approval required
                             </p>
                           )}
@@ -693,9 +864,10 @@ function Runbooks() {
                     <button
                       type="button"
                       onClick={startSimulation}
-                      className="w-full mt-4 bg-[#713A30] hover:bg-[#8B493B] text-white font-semibold rounded-xl py-3 transition"
+                      className="w-full mt-4 bg-[#713A30] hover:bg-[#8B493B] text-white font-semibold rounded-xl py-3 transition flex items-center justify-center gap-2"
                     >
-                      Start Execution Simulation →
+                      <Play size={16} />
+                      Start Execution Simulation
                     </button>
                   </div>
                 )}
@@ -723,12 +895,15 @@ function Runbooks() {
 
                 {/* APPROVAL CHECKPOINT */}
                 {executionStatus === "waiting" && (
-                  <div className="mt-5 border border-[#8B493B]/40 bg-[#713A30]/15 rounded-xl p-4">
+                  <div className="mt-5 border border-amber-500/30 bg-amber-500/5 rounded-xl p-4">
                     <div className="flex gap-3 items-start">
-                      <span className="text-xl text-[#C28A7C]">⚠️</span>
+                      <AlertTriangle
+                        size={22}
+                        className="text-amber-300 shrink-0"
+                      />
 
                       <div>
-                        <h4 className="font-semibold text-[#E0B2A7]">
+                        <h4 className="font-semibold text-amber-300">
                           Human Approval Required
                         </h4>
 
@@ -762,10 +937,17 @@ function Runbooks() {
 
                 {/* COMPLETED */}
                 {executionStatus === "complete" && (
-                  <div className="mt-5 bg-[#36393A]/65 border border-[#858987]/30 rounded-xl p-4">
-                    <h4 className="font-semibold text-[#F3F1ED]">
-                      ✓ Simulation Completed
-                    </h4>
+                  <div className="mt-5 bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-4">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2
+                        size={20}
+                        className="text-emerald-300"
+                      />
+
+                      <h4 className="font-semibold text-emerald-300">
+                        Simulation Completed
+                      </h4>
+                    </div>
 
                     <p className="text-sm text-gray-300 mt-2">
                       All workflow steps have been completed in this
@@ -785,10 +967,17 @@ function Runbooks() {
 
                 {/* REJECTED */}
                 {executionStatus === "rejected" && (
-                  <div className="mt-5 bg-[#713A30]/15 border border-[#8B493B]/35 rounded-xl p-4">
-                    <h4 className="font-semibold text-[#E0B2A7]">
-                      ✕ Action Rejected
-                    </h4>
+                  <div className="mt-5 bg-red-500/5 border border-red-500/20 rounded-xl p-4">
+                    <div className="flex items-center gap-2">
+                      <XCircle
+                        size={20}
+                        className="text-red-300"
+                      />
+
+                      <h4 className="font-semibold text-red-300">
+                        Action Rejected
+                      </h4>
+                    </div>
 
                     <p className="text-sm text-gray-300 mt-2">
                       The approval checkpoint was rejected. The
@@ -810,7 +999,7 @@ function Runbooks() {
               {/* SAFETY */}
               <div className="bg-[#713A30]/15 border border-[#8B493B]/30 rounded-xl p-4 mt-6">
                 <div className="flex gap-2">
-                  <span className="text-[#C28A7C]">🛡️</span>
+                  <ShieldCheck className="text-[#C28A7C] shrink-0" />
 
                   <div>
                     <p className="text-sm font-semibold">
@@ -842,6 +1031,10 @@ function Runbooks() {
       </AnimatePresence>
     </div>
   );
+}
+
+function BookIcon() {
+  return <span className="text-xl text-[#C28A7C]">▤</span>;
 }
 
 export default Runbooks;

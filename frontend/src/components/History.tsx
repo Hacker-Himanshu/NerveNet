@@ -1,4 +1,3 @@
-
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -11,6 +10,9 @@ import {
   CircleDot,
   RotateCcw,
   Info,
+  AlertTriangle,
+  ArrowUpRight,
+  User,
 } from "lucide-react";
 
 type HistoryItem = {
@@ -21,6 +23,8 @@ type HistoryItem = {
   status: string;
   time: string;
   incident: string;
+  incidentType: "Critical" | "Non-Critical";
+  actor: string;
 };
 
 const historyData: HistoryItem[] = [
@@ -32,6 +36,8 @@ const historyData: HistoryItem[] = [
     status: "Detected",
     time: "Today · 10:42 AM",
     incident: "INC-1042",
+    incidentType: "Critical",
+    actor: "NerveNet Monitoring",
   },
   {
     id: "H-002",
@@ -41,27 +47,46 @@ const historyData: HistoryItem[] = [
     status: "Pending",
     time: "Today · 10:44 AM",
     incident: "INC-1042",
+    incidentType: "Critical",
+    actor: "NerveNet Automation",
   },
   {
     id: "H-003",
+    title: "Approval escalated to Level 2",
+    description:
+      "Network Operator did not respond before the deadline. Request forwarded to Senior Network Engineer.",
+    category: "Escalation",
+    status: "Escalated",
+    time: "Today · 10:45 AM",
+    incident: "INC-1042",
+    incidentType: "Critical",
+    actor: "NerveNet Escalation System",
+  },
+  {
+    id: "H-004",
     title: "VPN health check completed",
     description: "VPN tunnel health check reported a connection failure.",
     category: "Runbook",
     status: "Completed",
     time: "Today · 09:35 AM",
     incident: "INC-1041",
+    incidentType: "Critical",
+    actor: "NerveNet Diagnostics",
   },
   {
-    id: "H-004",
+    id: "H-005",
     title: "Approval rejected",
-    description: "Restart VPN tunnel service was rejected by the reviewer.",
+    description:
+      "Restart VPN tunnel service was rejected by the reviewer.",
     category: "Approval",
     status: "Rejected",
     time: "Yesterday · 04:20 PM",
     incident: "INC-1041",
+    incidentType: "Critical",
+    actor: "Senior Network Engineer",
   },
   {
-    id: "H-005",
+    id: "H-006",
     title: "Endpoint connectivity verified",
     description:
       "Connectivity test completed successfully in the demo environment.",
@@ -69,15 +94,31 @@ const historyData: HistoryItem[] = [
     status: "Verified",
     time: "Yesterday · 02:15 PM",
     incident: "INC-1039",
+    incidentType: "Non-Critical",
+    actor: "NerveNet Diagnostics",
   },
   {
-    id: "H-006",
+    id: "H-007",
     title: "Packet loss incident resolved",
     description: "The simulated endpoint returned to normal status.",
     category: "Incident",
     status: "Resolved",
     time: "Yesterday · 02:10 PM",
     incident: "INC-1039",
+    incidentType: "Non-Critical",
+    actor: "NerveNet Monitoring",
+  },
+  {
+    id: "H-008",
+    title: "Final approval timeout",
+    description:
+      "System Manager did not respond before the final deadline. Incident remains open and requires manual intervention. No repair was executed.",
+    category: "Escalation",
+    status: "Needs Attention",
+    time: "Yesterday · 05:00 PM",
+    incident: "INC-1038",
+    incidentType: "Critical",
+    actor: "NerveNet Escalation System",
   },
 ];
 
@@ -85,6 +126,7 @@ const filters = [
   "All",
   "Incident",
   "Approval",
+  "Escalation",
   "Runbook",
   "Verification",
 ];
@@ -92,20 +134,28 @@ const filters = [
 function History() {
   const [activeFilter, setActiveFilter] = useState("All");
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("All");
 
   const filteredHistory = useMemo(() => {
     return historyData.filter((item) => {
       const matchesFilter =
-        activeFilter === "All" || item.category === activeFilter;
+        activeFilter === "All" ||
+        item.category === activeFilter;
+
+      const matchesType =
+        typeFilter === "All" ||
+        item.incidentType === typeFilter;
 
       const searchText =
-        `${item.title} ${item.description} ${item.incident} ${item.id}`.toLowerCase();
+        `${item.title} ${item.description} ${item.incident} ${item.id} ${item.actor} ${item.status}`.toLowerCase();
 
-      const matchesSearch = searchText.includes(search.toLowerCase());
+      const matchesSearch = searchText.includes(
+        search.toLowerCase()
+      );
 
-      return matchesFilter && matchesSearch;
+      return matchesFilter && matchesType && matchesSearch;
     });
-  }, [activeFilter, search]);
+  }, [activeFilter, search, typeFilter]);
 
   const successfulCount = historyData.filter((item) =>
     ["Resolved", "Verified", "Completed"].includes(item.status)
@@ -115,18 +165,30 @@ function History() {
     (item) => item.status === "Pending"
   ).length;
 
+  const escalationCount = historyData.filter(
+    (item) => item.category === "Escalation"
+  ).length;
+
+  const criticalCount = historyData.filter(
+    (item) => item.incidentType === "Critical"
+  ).length;
+
   const getStatusStyle = (status: string) => {
     switch (status) {
       case "Resolved":
       case "Verified":
       case "Completed":
-        return "bg-[#858987]/15 text-[#F3F1ED] border-[#858987]/25";
+        return "bg-emerald-500/10 text-emerald-300 border-emerald-500/25";
 
       case "Rejected":
-        return "bg-[#8B493B]/25 text-[#E2B0A5] border-[#8B493B]/40";
+      case "Needs Attention":
+        return "bg-red-500/10 text-red-300 border-red-500/25";
 
       case "Pending":
-        return "bg-[#858987]/20 text-[#F3F1ED] border-[#858987]/30";
+        return "bg-amber-500/10 text-amber-300 border-amber-500/25";
+
+      case "Escalated":
+        return "bg-orange-500/10 text-orange-300 border-orange-500/25";
 
       default:
         return "bg-[#8B493B]/20 text-[#D9A095] border-[#8B493B]/35";
@@ -147,6 +209,9 @@ function History() {
       case "Verification":
         return <CheckCircle2 size={17} />;
 
+      case "Escalation":
+        return <ArrowUpRight size={17} />;
+
       default:
         return <Activity size={17} />;
     }
@@ -154,6 +219,7 @@ function History() {
 
   return (
     <div className="space-y-6 sm:space-y-8">
+
       {/* PAGE HEADER */}
       <section>
         <div className="flex items-center gap-2 text-[#C28A7C] text-xs font-semibold uppercase tracking-[0.18em] mb-3">
@@ -166,12 +232,12 @@ function History() {
         </h1>
 
         <p className="text-sm sm:text-base text-[#F3F1ED]/55 mt-2">
-          Track incident events, approvals, runbook activity and verification.
+          Track incidents, approvals, escalations, runbook activity and verification.
         </p>
       </section>
 
       {/* SUMMARY CARDS */}
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {[
           {
             label: "Total Activities",
@@ -187,6 +253,11 @@ function History() {
             label: "Pending Activities",
             value: pendingCount,
             icon: <Clock3 size={19} />,
+          },
+          {
+            label: "Escalation Events",
+            value: escalationCount,
+            icon: <ArrowUpRight size={19} />,
           },
         ].map((stat, index) => (
           <motion.div
@@ -215,8 +286,46 @@ function History() {
         ))}
       </section>
 
+      {/* INCIDENT CLASSIFICATION SUMMARY */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="glass-card rounded-2xl p-5 border border-red-500/20">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-gray-400">
+              Critical Incident Records
+            </p>
+            <AlertTriangle size={20} className="text-red-300" />
+          </div>
+
+          <h2 className="text-3xl font-bold text-red-300 mt-3">
+            {criticalCount.toString().padStart(2, "0")}
+          </h2>
+
+          <p className="text-xs text-gray-500 mt-2">
+            Events associated with critical incidents
+          </p>
+        </div>
+
+        <div className="glass-card rounded-2xl p-5 border border-emerald-500/20">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-gray-400">
+              Non-Critical Incident Records
+            </p>
+            <ShieldCheck size={20} className="text-emerald-300" />
+          </div>
+
+          <h2 className="text-3xl font-bold text-emerald-300 mt-3">
+            {historyData.length - criticalCount}
+          </h2>
+
+          <p className="text-xs text-gray-500 mt-2">
+            Events associated with non-critical incidents
+          </p>
+        </div>
+      </section>
+
       {/* TIMELINE PANEL */}
       <section className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7">
+
         {/* SEARCH AND TITLE */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 mb-7">
           <div>
@@ -231,7 +340,7 @@ function History() {
             </div>
 
             <p className="text-sm text-[#F3F1ED]/50 mt-2">
-              A chronological record of system activity
+              A record of incident and approval workflow events
             </p>
           </div>
 
@@ -245,18 +354,45 @@ function History() {
               type="text"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search activity or incident..."
+              placeholder="Search activity, role or incident..."
               className="glass-input w-full rounded-xl pl-11 pr-4 py-3 text-sm text-[#F3F1ED] placeholder:text-[#F3F1ED]/35 outline-none focus:border-[#8B493B]/60"
             />
           </div>
         </div>
 
-        {/* FILTERS */}
+        {/* INCIDENT TYPE FILTER */}
+        <div className="mb-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">
+            Incident classification
+          </p>
+
+          <div className="flex gap-2 overflow-x-auto pb-2">
+            {["All", "Critical", "Non-Critical"].map((filter) => (
+              <button
+                type="button"
+                key={filter}
+                onClick={() => setTypeFilter(filter)}
+                aria-pressed={typeFilter === filter}
+                className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium border transition ${
+                  typeFilter === filter
+                    ? "bg-[#8B493B] border-[#8B493B] text-[#F3F1ED]"
+                    : "bg-[#292B2D]/35 border-white/[0.07] text-[#F3F1ED]/55 hover:bg-[#858987]/15 hover:text-[#F3F1ED]"
+                }`}
+              >
+                {filter}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* CATEGORY FILTERS */}
         <div className="flex gap-2 overflow-x-auto pb-3 mb-6">
           {filters.map((filter) => (
             <button
+              type="button"
               key={filter}
               onClick={() => setActiveFilter(filter)}
+              aria-pressed={activeFilter === filter}
               className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium border transition-all duration-200 ${
                 activeFilter === filter
                   ? "bg-[#8B493B] border-[#8B493B] text-[#F3F1ED] shadow-lg shadow-black/10"
@@ -302,7 +438,13 @@ function History() {
                 >
                   {/* TIMELINE ICON */}
                   <div className="flex flex-col items-center shrink-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#8B493B]/20 border border-[#8B493B]/30 text-[#C28A7C] flex items-center justify-center">
+                    <div
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center ${
+                        item.category === "Escalation"
+                          ? "bg-orange-500/10 border-orange-500/25 text-orange-300"
+                          : "bg-[#8B493B]/20 border-[#8B493B]/30 text-[#C28A7C]"
+                      }`}
+                    >
                       {getCategoryIcon(item.category)}
                     </div>
 
@@ -329,6 +471,7 @@ function History() {
                           {item.description}
                         </p>
 
+                        {/* INCIDENT AND ACTOR */}
                         <div className="flex flex-wrap items-center gap-2 mt-4">
                           <span className="text-[11px] text-[#F3F1ED]/35">
                             {item.id}
@@ -340,8 +483,28 @@ function History() {
                             {item.incident}
                           </span>
                         </div>
+
+                        <div className="flex flex-wrap items-center gap-2 mt-3">
+                          <User size={13} className="text-gray-500" />
+
+                          <span className="text-xs text-gray-400">
+                            Responsible: {item.actor}
+                          </span>
+                        </div>
+
+                        {/* INCIDENT TYPE */}
+                        <span
+                          className={`inline-flex mt-3 text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full border ${
+                            item.incidentType === "Critical"
+                              ? "bg-red-500/10 border-red-500/25 text-red-300"
+                              : "bg-emerald-500/10 border-emerald-500/25 text-emerald-300"
+                          }`}
+                        >
+                          {item.incidentType}
+                        </span>
                       </div>
 
+                      {/* STATUS AND TIME */}
                       <div className="flex flex-row lg:flex-col lg:items-end items-center justify-between gap-3 shrink-0">
                         <span
                           className={`text-xs font-medium px-3 py-1.5 rounded-full border ${getStatusStyle(
@@ -376,9 +539,66 @@ function History() {
                 <p className="text-sm text-[#F3F1ED]/45 mt-2">
                   Try another search term or filter.
                 </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setActiveFilter("All");
+                    setTypeFilter("All");
+                  }}
+                  className="mt-4 text-sm text-[#C28A7C] hover:text-white"
+                >
+                  Clear filters
+                </button>
               </motion.div>
             )}
           </AnimatePresence>
+        </div>
+      </section>
+
+      {/* APPROVAL ESCALATION EXPLANATION */}
+      <section className="glass-panel rounded-xl p-5">
+        <div className="flex gap-3 items-start">
+          <ArrowUpRight
+            size={22}
+            className="text-[#C28A7C] shrink-0"
+          />
+
+          <div>
+            <h3 className="font-semibold text-[#F3F1ED]">
+              Approval Escalation Workflow
+            </h3>
+
+            <div className="flex flex-wrap items-center gap-2 mt-3 text-xs">
+              {[
+                "Network Operator",
+                "Senior Network Engineer",
+                "Network Administrator",
+                "System Manager",
+              ].map((role, index) => (
+                <div key={role} className="flex items-center gap-2">
+                  <span className="bg-[#8B493B]/20 border border-[#8B493B]/30 rounded-lg px-3 py-2 text-[#E0B2A7]">
+                    L{index + 1} · {role}
+                  </span>
+
+                  {index !== 3 && (
+                    <ArrowUpRight
+                      size={14}
+                      className="text-gray-500"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <p className="text-sm text-[#F3F1ED]/55 mt-3 leading-relaxed">
+              If an approval deadline expires, the request moves to the
+              next authorized level. If the final level does not respond,
+              the incident remains open and requires manual intervention.
+              No repair should be executed without the required authorization.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -394,8 +614,9 @@ function History() {
           </h3>
 
           <p className="text-sm text-[#F3F1ED]/55 mt-1 leading-relaxed">
-            These records are sample events for demonstration. Actual activity
-            logs will be available when connected to live data.
+            These records are sample events for demonstration. Actual
+            activity logs, timestamps, responsible users and escalation
+            records must come from the backend audit database.
           </p>
         </div>
       </section>

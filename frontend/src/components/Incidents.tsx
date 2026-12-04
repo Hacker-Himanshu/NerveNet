@@ -1,8 +1,9 @@
-
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import SeverityBadge, { type Severity } from "./SeverityBadge";
 import ExplainSimply from "./ExplainSimply";
+
+type IncidentType = "Critical" | "Non-Critical";
 
 type Incident = {
   id: string;
@@ -13,6 +14,10 @@ type Incident = {
   description: string;
   detected: string;
   category: string;
+  incidentType: IncidentType;
+  businessImpact: string;
+  approvalRequired: boolean;
+  automationAllowed: boolean;
 };
 
 const initialIncidents: Incident[] = [
@@ -26,6 +31,11 @@ const initialIncidents: Incident[] = [
       "The monitoring system detected that the core switch uplink is unreachable. Network connectivity may be affected.",
     detected: "Today · 10:42 AM",
     category: "Network",
+    incidentType: "Critical",
+    businessImpact:
+      "Could interrupt important network operations and affect connected systems.",
+    approvalRequired: true,
+    automationAllowed: false,
   },
   {
     id: "INC-1041",
@@ -37,6 +47,11 @@ const initialIncidents: Incident[] = [
       "The VPN tunnel health check reported a connection failure. Remote connectivity may be interrupted.",
     detected: "Today · 09:35 AM",
     category: "Connectivity",
+    incidentType: "Critical",
+    businessImpact:
+      "Could interrupt remote access and affect business operations.",
+    approvalRequired: true,
+    automationAllowed: false,
   },
   {
     id: "INC-1039",
@@ -48,21 +63,23 @@ const initialIncidents: Incident[] = [
       "The test endpoint experienced packet loss. The simulated connectivity verification subsequently passed.",
     detected: "Yesterday · 02:10 PM",
     category: "Performance",
+    incidentType: "Non-Critical",
+    businessImpact:
+      "Limited impact on a test endpoint. No major business impact is currently indicated.",
+    approvalRequired: false,
+    automationAllowed: true,
   },
 ];
 
-const severityFilters = [
-  "All",
-  "Critical",
-  "High",
-  "Medium",
-  "Low",
-];
+const severityFilters = ["All", "Critical", "High", "Medium", "Low"];
+
+const typeFilters = ["All", "Critical", "Non-Critical"];
 
 function Incidents() {
   const [incidents] = useState(initialIncidents);
   const [search, setSearch] = useState("");
   const [severityFilter, setSeverityFilter] = useState("All");
+  const [typeFilter, setTypeFilter] = useState("All");
   const [selectedIncident, setSelectedIncident] =
     useState<Incident | null>(null);
 
@@ -72,16 +89,20 @@ function Incidents() {
         severityFilter === "All" ||
         incident.severity === severityFilter;
 
+      const matchesType =
+        typeFilter === "All" ||
+        incident.incidentType === typeFilter;
+
       const searchContent =
-        `${incident.id} ${incident.title} ${incident.device} ${incident.status}`.toLowerCase();
+        `${incident.id} ${incident.title} ${incident.device} ${incident.status} ${incident.incidentType}`.toLowerCase();
 
       const matchesSearch = searchContent.includes(
         search.toLowerCase()
       );
 
-      return matchesSeverity && matchesSearch;
+      return matchesSeverity && matchesType && matchesSearch;
     });
-  }, [incidents, search, severityFilter]);
+  }, [incidents, search, severityFilter, typeFilter]);
 
   const getStatusStyle = (status: string) => {
     if (status === "Resolved") {
@@ -94,6 +115,22 @@ function Incidents() {
 
     return "text-[#B5B5B0]";
   };
+
+  const getIncidentTypeStyle = (type: IncidentType) => {
+    if (type === "Critical") {
+      return "bg-red-500/10 border-red-500/30 text-red-300";
+    }
+
+    return "bg-emerald-500/10 border-emerald-500/30 text-emerald-300";
+  };
+
+  const criticalCount = incidents.filter(
+    (item) => item.incidentType === "Critical"
+  ).length;
+
+  const nonCriticalCount = incidents.filter(
+    (item) => item.incidentType === "Non-Critical"
+  ).length;
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -111,7 +148,7 @@ function Incidents() {
             </h1>
 
             <p className="text-sm sm:text-base text-gray-400 mt-2">
-              Monitor, investigate and track infrastructure incidents.
+              Monitor, classify and manage infrastructure incidents.
             </p>
           </div>
 
@@ -127,9 +164,66 @@ function Incidents() {
         </div>
       </section>
 
-      {/* SUMMARY CARDS */}
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* INCIDENT CATEGORY SUMMARY */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card rounded-2xl p-5 border border-red-500/20"
+        >
+          <div className="flex justify-between items-center">
+            <div>
+              <p className="text-sm text-gray-400">
+                Critical Incidents
+              </p>
+
+              <h2 className="text-3xl font-bold text-red-300 mt-3">
+                {criticalCount.toString().padStart(2, "0")}
+              </h2>
+
+              <p className="text-xs text-gray-500 mt-2">
+                Human approval mandatory
+              </p>
+            </div>
+
+            <span className="w-12 h-12 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-xl">
+              ⚠
+            </span>
+          </div>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.08 }}
+          className="glass-card rounded-2xl p-5 border border-emerald-500/20"
+        >
+          <div className="flex justify-between items-center">
+            <div>
+              <p className="text-sm text-gray-400">
+                Non-Critical Incidents
+              </p>
+
+              <h2 className="text-3xl font-bold text-emerald-300 mt-3">
+                {nonCriticalCount.toString().padStart(2, "0")}
+              </h2>
+
+              <p className="text-xs text-gray-500 mt-2">
+                Eligible for approved safe runbooks
+              </p>
+            </div>
+
+            <span className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-xl">
+              ✓
+            </span>
+          </div>
+        </motion.div>
+
+      </section>
+
+      {/* GENERAL SUMMARY */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
           {
             label: "Total Incidents",
@@ -173,7 +267,6 @@ function Incidents() {
             </h2>
           </motion.div>
         ))}
-
       </section>
 
       {/* INCIDENT LIST */}
@@ -187,7 +280,7 @@ function Incidents() {
             </h2>
 
             <p className="text-sm text-gray-400 mt-1">
-              Review detected infrastructure events
+              Review and classify detected infrastructure events.
             </p>
           </div>
 
@@ -199,6 +292,31 @@ function Incidents() {
             aria-label="Search incidents or devices"
             className="glass-input w-full lg:w-80 px-4 py-3 rounded-xl text-sm outline-none"
           />
+        </div>
+
+        {/* INCIDENT TYPE FILTER */}
+        <div className="mb-6">
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">
+            Filter by incident type
+          </p>
+
+          <div className="flex gap-2 overflow-x-auto pb-2">
+            {typeFilters.map((filter) => (
+              <button
+                type="button"
+                key={filter}
+                onClick={() => setTypeFilter(filter)}
+                aria-pressed={typeFilter === filter}
+                className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium border transition ${
+                  typeFilter === filter
+                    ? "bg-[#713A30]/80 border-[#8B493B] text-white"
+                    : "bg-[#202224]/50 border-white/[0.08] text-gray-400 hover:bg-[#36393A]"
+                }`}
+              >
+                {filter}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* SEVERITY FILTER */}
@@ -245,7 +363,7 @@ function Incidents() {
                 >
                   <div className="flex flex-col gap-4">
 
-                    {/* INCIDENT TITLE AND SEVERITY */}
+                    {/* INCIDENT TITLE AND BADGES */}
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-xs text-gray-500">
@@ -261,10 +379,42 @@ function Incidents() {
                         </p>
                       </div>
 
-                      <SeverityBadge
-                        severity={incident.severity}
-                        className="self-start shrink-0"
-                      />
+                      <div className="flex flex-wrap gap-2 self-start">
+                        <SeverityBadge
+                          severity={incident.severity}
+                        />
+
+                        <span
+                          className={`px-3 py-1.5 rounded-full border text-xs font-semibold ${getIncidentTypeStyle(
+                            incident.incidentType
+                          )}`}
+                        >
+                          {incident.incidentType}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* APPROVAL AND AUTOMATION INFO */}
+                    <div className="flex flex-wrap gap-2">
+                      {incident.approvalRequired ? (
+                        <span className="text-xs px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-300">
+                          Human approval required
+                        </span>
+                      ) : (
+                        <span className="text-xs px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300">
+                          No mandatory approval indicated
+                        </span>
+                      )}
+
+                      {incident.automationAllowed ? (
+                        <span className="text-xs px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300">
+                          Safe runbook eligible
+                        </span>
+                      ) : (
+                        <span className="text-xs px-3 py-1.5 rounded-lg bg-white/[0.05] border border-white/[0.08] text-gray-400">
+                          Automatic repair disabled
+                        </span>
+                      )}
                     </div>
 
                     {/* STATUS AND ACTION */}
@@ -316,7 +466,7 @@ function Incidents() {
                 </p>
 
                 <p className="text-sm text-gray-400 mt-2">
-                  Try a different search or severity filter.
+                  Try a different search or filter.
                 </p>
 
                 <button
@@ -324,6 +474,7 @@ function Incidents() {
                   onClick={() => {
                     setSearch("");
                     setSeverityFilter("All");
+                    setTypeFilter("All");
                   }}
                   className="mt-4 text-sm text-[#C28A7C] hover:text-white transition"
                 >
@@ -345,8 +496,10 @@ function Incidents() {
           </h3>
 
           <p className="text-sm text-gray-400 mt-1">
-            Incident records are simulated. Viewing an incident does not
-            execute commands or modify network infrastructure.
+            Critical incidents always require human approval. Non-critical
+            incidents are eligible for automatic repair only when an
+            approved and safe runbook explicitly permits it. This demo
+            does not execute network commands.
           </p>
         </div>
       </section>
@@ -402,6 +555,14 @@ function Incidents() {
               <div className="flex flex-wrap items-center gap-2 mt-5">
                 <SeverityBadge severity={selectedIncident.severity} />
 
+                <span
+                  className={`px-3 py-1.5 rounded-full border text-xs font-semibold ${getIncidentTypeStyle(
+                    selectedIncident.incidentType
+                  )}`}
+                >
+                  {selectedIncident.incidentType}
+                </span>
+
                 <span className="px-3 py-1.5 rounded-full bg-white/[0.07] border border-white/[0.08] text-xs text-gray-300">
                   {selectedIncident.category}
                 </span>
@@ -426,6 +587,44 @@ function Incidents() {
                   severity={selectedIncident.severity}
                   description={selectedIncident.description}
                 />
+              </div>
+
+              {/* BUSINESS IMPACT */}
+              <div className="mt-6 bg-white/[0.04] border border-white/[0.08] rounded-xl p-4">
+                <p className="text-xs text-gray-400 uppercase tracking-wider">
+                  Business Impact
+                </p>
+
+                <p className="text-sm text-gray-200 mt-2 leading-relaxed">
+                  {selectedIncident.businessImpact}
+                </p>
+              </div>
+
+              {/* APPROVAL AND AUTOMATION POLICY */}
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl p-4">
+                  <p className="text-xs text-gray-400">
+                    HUMAN APPROVAL
+                  </p>
+
+                  <p className="text-sm font-semibold mt-2">
+                    {selectedIncident.approvalRequired
+                      ? "Mandatory"
+                      : "Not mandatory for this demo classification"}
+                  </p>
+                </div>
+
+                <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl p-4">
+                  <p className="text-xs text-gray-400">
+                    AUTOMATIC REPAIR
+                  </p>
+
+                  <p className="text-sm font-semibold mt-2">
+                    {selectedIncident.automationAllowed
+                      ? "Only through an approved safe runbook"
+                      : "Disabled"}
+                  </p>
+                </div>
               </div>
 
               {/* DEVICE AND STATUS */}
@@ -470,8 +669,9 @@ function Incidents() {
                 </p>
 
                 <p className="text-sm text-gray-300 mt-2">
-                  Review the matching runbook and check whether human
-                  approval is required before any action is performed.
+                  {selectedIncident.incidentType === "Critical"
+                    ? "Escalate for human review and obtain the required approval before any repair."
+                    : "Review the matching runbook. Automatic repair is permitted only if that runbook is approved and explicitly marked safe."}
                 </p>
               </div>
 

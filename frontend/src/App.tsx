@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Button } from "@/components/ui/button";
@@ -7,6 +6,7 @@ import {
   LayoutDashboard,
   AlertTriangle,
   ShieldCheck,
+  Bell,
   BookOpen,
   Network,
   History as HistoryIcon,
@@ -44,20 +44,88 @@ const navigation = [
   { name: "History", icon: HistoryIcon, number: "06" },
 ] as const;
 
+// Temporary demonstration approval data.
+// This will later be replaced with FastAPI data.
+const pendingApprovalAlerts = [
+  {
+    id: "APR-001",
+    incident: "INC-1042",
+    title: "Core switch uplink unreachable",
+    severity: "Medium",
+    assignedRole: "Network Operator",
+  },
+  {
+    id: "APR-002",
+    incident: "INC-1041",
+    title: "VPN tunnel service failure",
+    severity: "Critical",
+    assignedRole: "Senior Network Engineer",
+  },
+  {
+    id: "APR-003",
+    incident: "INC-1038",
+    title: "Endpoint connectivity issue",
+    severity: "Low",
+    assignedRole: "Network Administrator",
+  },
+];
+
+// Temporary demonstration incident data for Overview.
+const recentIncidents = [
+  {
+    id: "INC-1042",
+    title: "Core switch uplink unreachable",
+    device: "lab-sw-01",
+    severity: "High",
+    status: "Waiting for approval",
+    type: "Critical",
+  },
+  {
+    id: "INC-1041",
+    title: "VPN tunnel health check failed",
+    device: "lab-rtr-02",
+    severity: "Critical",
+    status: "Investigating",
+    type: "Critical",
+  },
+  {
+    id: "INC-1039",
+    title: "Packet loss detected on test endpoint",
+    device: "lab-host-02",
+    severity: "Medium",
+    status: "Resolved",
+    type: "Non-Critical",
+  },
+];
+
 function App() {
   const [activePage, setActivePage] = useState<Page>("Overview");
   const [paused, setPaused] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Pending approval popup state
+  const [showPendingAlert, setShowPendingAlert] = useState(true);
+
+  // Stores the approval selected from the notification popup
+  const [selectedApprovalId, setSelectedApprovalId] =
+    useState<string | null>(null);
 
   const handleNavigation = (page: Page) => {
     setActivePage(page);
     setMobileMenuOpen(false);
   };
 
-  // Render the sidebar directly instead of defining a nested React component.
-  // This keeps the sidebar stable when App updates.
+  // Navigate to Approvals and pass the selected approval ID
+  const openPendingApprovals = (approvalId?: string) => {
+    setSelectedApprovalId(approvalId ?? null);
+    setShowPendingAlert(false);
+    handleNavigation("Approvals");
+  };
+
+  // Sidebar content
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full min-h-0">
+
       {/* BRAND */}
       <div className="px-5 pt-6 pb-7 border-b border-white/[0.08]">
         <div className="flex items-center gap-3">
@@ -212,7 +280,114 @@ function App() {
 
   return (
     <div className="min-h-screen bg-[#292B2D] text-[#F3F1ED] flex relative">
-      {/* DESKTOP FLOATING GLASS SIDEBAR */}
+
+      {/* PENDING APPROVAL NOTIFICATION */}
+      <AnimatePresence>
+        {showPendingAlert && pendingApprovalAlerts.length > 0 && (
+          <motion.div
+            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 25, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 25, scale: 0.96 }}
+              transition={{ duration: 0.25 }}
+              className="w-full max-w-lg rounded-2xl bg-[#292B2D] border border-[#8B493B]/50 shadow-2xl overflow-hidden"
+            >
+
+              {/* POPUP HEADER */}
+              <div className="p-5 sm:p-6 border-b border-white/10">
+                <div className="flex items-start gap-4">
+                  <div className="w-12 h-12 shrink-0 rounded-xl bg-[#713A30]/30 border border-[#8B493B]/40 flex items-center justify-center">
+                    <Bell size={23} className="text-[#E0B2A7]" />
+                  </div>
+
+                  <div className="flex-1">
+                    <p className="text-xs uppercase tracking-widest text-[#C28A7C] font-semibold">
+                      NerveNet Notification
+                    </p>
+
+                    <h2 className="text-xl font-bold text-white mt-1">
+                      Pending Approval Requests
+                    </h2>
+
+                    <p className="text-sm text-gray-400 mt-2">
+                      You have{" "}
+                      <span className="text-[#E0B2A7] font-bold">
+                        {pendingApprovalAlerts.length}
+                      </span>{" "}
+                      requests waiting for your attention.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowPendingAlert(false)}
+                    aria-label="Close notification"
+                    className="text-gray-400 hover:text-white"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
+              </div>
+
+              {/* PENDING REQUESTS */}
+              <div className="p-5 space-y-3 max-h-[45vh] overflow-y-auto">
+                {pendingApprovalAlerts.map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    onClick={() => openPendingApprovals(item.id)}
+                    className="w-full text-left p-4 rounded-xl bg-white/[0.04] border border-white/[0.08] hover:bg-white/[0.08] hover:border-[#8B493B]/50 transition"
+                  >
+                    <div className="flex justify-between items-center gap-3">
+                      <span className="text-xs text-gray-400">
+                        {item.id} · {item.incident}
+                      </span>
+
+                      <span className="text-[10px] uppercase tracking-wide text-[#E0B2A7] bg-[#713A30]/30 border border-[#8B493B]/40 px-2 py-1 rounded-full">
+                        {item.severity}
+                      </span>
+                    </div>
+
+                    <h3 className="text-sm font-semibold text-white mt-2">
+                      {item.title}
+                    </h3>
+
+                    <p className="text-xs text-gray-400 mt-2">
+                      Assigned to: {item.assignedRole}
+                    </p>
+                  </button>
+                ))}
+              </div>
+
+              {/* POPUP ACTIONS */}
+              <div className="p-5 border-t border-white/10 flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPendingAlert(false)}
+                  className="flex-1 px-4 py-3 rounded-xl bg-white/[0.06] border border-white/10 text-gray-300 hover:bg-white/[0.12] transition"
+                >
+                  Remind Me Later
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openPendingApprovals()}
+                  className="flex-1 px-4 py-3 rounded-xl bg-[#713A30] border border-[#8B493B] text-white font-semibold hover:bg-[#8B493B] transition"
+                >
+                  View Pending Approvals
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* DESKTOP SIDEBAR */}
       <aside className="hidden md:flex w-[278px] shrink-0 p-3">
         <div className="glass-sidebar rounded-2xl w-full h-[calc(100vh-24px)] sticky top-3 flex flex-col overflow-hidden">
           {renderSidebarContent()}
@@ -263,6 +438,7 @@ function App() {
 
       {/* MAIN CONTENT */}
       <main className="flex-1 min-w-0 min-h-screen overflow-y-auto">
+
         {/* HEADER */}
         <header className="sticky top-0 z-30 px-4 sm:px-6 lg:px-8 pt-3">
           <div className="glass-header rounded-2xl min-h-[76px] px-4 sm:px-6 flex items-center justify-between gap-3">
@@ -325,9 +501,12 @@ function App() {
                 blur={0}
                 once={true}
               >
+
                 {/* OVERVIEW */}
                 {activePage === "Overview" && (
                   <div className="space-y-6 sm:space-y-8">
+
+                    {/* PAGE HEADER */}
                     <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                       <div>
                         <p className="text-xs uppercase tracking-[0.2em] text-[#C28A7C] font-semibold mb-2">
@@ -378,26 +557,36 @@ function App() {
                       </div>
                     </section>
 
-                    {/* STATISTICS */}
-                    <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+                    {/* UPDATED STATISTICS */}
+                    <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4 sm:gap-5">
                       {[
                         {
                           title: "Total Incidents",
-                          value: 12,
-                          detail: "Demo records",
+                          value: recentIncidents.length,
+                          detail: "Detected incidents",
                           icon: AlertTriangle,
                         },
                         {
                           title: "Critical Incidents",
-                          value: 2,
-                          detail: "Require attention",
+                          value: recentIncidents.filter(
+                            (item) => item.type === "Critical"
+                          ).length,
+                          detail: "Human approval required",
                           icon: Activity,
                         },
                         {
-                          title: "Pending Approvals",
-                          value: 3,
-                          detail: "Awaiting review",
+                          title: "Non-Critical",
+                          value: recentIncidents.filter(
+                            (item) => item.type === "Non-Critical"
+                          ).length,
+                          detail: "Safe runbook eligible",
                           icon: ShieldCheck,
+                        },
+                        {
+                          title: "Pending Approvals",
+                          value: pendingApprovalAlerts.length,
+                          detail: "Awaiting human review",
+                          icon: Bell,
                         },
                         {
                           title: "Active Runbooks",
@@ -464,29 +653,7 @@ function App() {
                       </div>
 
                       <div className="space-y-3">
-                        {[
-                          {
-                            id: "INC-1042",
-                            title: "Core switch uplink unreachable",
-                            device: "lab-sw-01",
-                            severity: "High",
-                            status: "Waiting for approval",
-                          },
-                          {
-                            id: "INC-1041",
-                            title: "VPN tunnel health check failed",
-                            device: "lab-rtr-02",
-                            severity: "Critical",
-                            status: "Investigating",
-                          },
-                          {
-                            id: "INC-1039",
-                            title: "Packet loss detected on test endpoint",
-                            device: "lab-host-02",
-                            severity: "Medium",
-                            status: "Resolved",
-                          },
-                        ].map((incident) => (
+                        {recentIncidents.map((incident) => (
                           <div
                             key={incident.id}
                             className="bg-white/[0.045] border border-white/[0.08] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-white/[0.075] transition"
@@ -504,6 +671,16 @@ function App() {
                             <div className="flex flex-wrap items-center gap-3 text-sm">
                               <span className="bg-[#713A30]/30 border border-[#8B493B]/35 text-[#E0B2A7] px-3 py-1 rounded-full text-xs font-semibold">
                                 {incident.severity}
+                              </span>
+
+                              <span
+                                className={`px-3 py-1 rounded-full text-xs font-semibold border ${
+                                  incident.type === "Critical"
+                                    ? "bg-red-500/10 border-red-500/30 text-red-300"
+                                    : "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                                }`}
+                              >
+                                {incident.type}
                               </span>
 
                               <span className="text-gray-300">
@@ -530,8 +707,10 @@ function App() {
 
                           <p className="text-sm text-gray-300 mt-1">
                             NerveNet uses predefined and validated runbook
-                            actions. Sensitive operations require human
-                            approval. This dashboard currently displays
+                            actions. Critical incidents require human
+                            approval. Non-critical incidents can use
+                            automatic repair only through approved safe
+                            runbooks. This dashboard currently displays
                             demonstration data only.
                           </p>
                         </div>
@@ -544,7 +723,9 @@ function App() {
                 {activePage === "Incidents" && <Incidents />}
 
                 {/* APPROVALS */}
-                {activePage === "Approvals" && <Approvals />}
+                {activePage === "Approvals" && (
+                  <Approvals selectedApprovalId={selectedApprovalId} />
+                )}
 
                 {/* RUNBOOKS */}
                 {activePage === "Runbooks" && <Runbooks />}
@@ -577,6 +758,7 @@ function App() {
 
                 {/* HISTORY */}
                 {activePage === "History" && <History />}
+
               </AnimatedContent>
             </motion.div>
           </AnimatePresence>

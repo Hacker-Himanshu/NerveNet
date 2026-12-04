@@ -1,478 +1,875 @@
-
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
 import {
+  ReactFlow,
+  ReactFlowProvider,
   Background,
   Controls,
   MiniMap,
-  ReactFlow,
   Handle,
   Position,
-  type Node,
-  type Edge,
-  type NodeProps,
+  BaseEdge,
+  getBezierPath,
 } from "@xyflow/react";
 
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  Network,
-  XCircle,
-} from "lucide-react";
+import type {
+  Node,
+  Edge,
+  NodeProps,
+  EdgeProps,
+  NodeTypes,
+  EdgeTypes,
+} from "@xyflow/react";
 
 import "@xyflow/react/dist/style.css";
 
+import {
+  Router,
+  Network,
+  ShieldCheck,
+  Server,
+  Wifi,
+  Cpu,
+  HardDrive,
+  Clock,
+  Activity,
+  X,
+  AlertTriangle,
+  CheckCircle2,
+  Monitor,
+} from "lucide-react";
+
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
+
 type DeviceData = {
   label: string;
-  status: "Online" | "Incident" | "Affected";
-  description: string;
+  type: string;
   ip: string;
-  deviceType: string;
-  connected: string[];
-  issue: string;
-  action: string;
+  status: "ONLINE" | "INCIDENT" | "AFFECTED";
+  color: string;
+  icon: string;
+  cpu: string;
+  memory: string;
+  latency: string;
+  description: string;
 };
 
-function DeviceNode({ data, selected }: NodeProps<Node<DeviceData>>) {
-  const statusConfig = {
-    Online: {
-      color: "#28734D",
-      background: "#183B2C",
-      text: "#A8D8B9",
-    },
-    Incident: {
-      color: "#8B493B",
-      background: "#492923",
-      text: "#E6A394",
-    },
-    Affected: {
-      color: "#A66B32",
-      background: "#49351F",
-      text: "#E7BD86",
-    },
-  }[data.status];
+type DeviceNodeType = Node<DeviceData, "device">;
+
+// --------------------------------------------------
+// DEVICE ICONS
+// --------------------------------------------------
+
+const deviceIcons = {
+  router: Router,
+  switch: Network,
+  vpn: ShieldCheck,
+  server: Server,
+  endpoint: Wifi,
+};
+
+function getDeviceIcon(icon: string) {
+  return (
+    deviceIcons[icon as keyof typeof deviceIcons] || Monitor
+  );
+}
+
+// --------------------------------------------------
+// SQUARE DEVICE CARD
+// --------------------------------------------------
+
+function DeviceNode({ data, selected }: NodeProps<DeviceNodeType>) {
+  const Icon = getDeviceIcon(data.icon);
+
+  const statusColor =
+    data.status === "INCIDENT"
+      ? "#ff3d91"
+      : data.status === "AFFECTED"
+      ? "#ffb547"
+      : "#28e6c1";
+
+  const cardStyle: CSSProperties = {
+    width: 170,
+    height: 155,
+    boxSizing: "border-box",
+    padding: 12,
+    borderRadius: 12,
+    border: `2px solid ${data.color}`,
+    background: "rgba(7, 19, 31, 0.98)",
+    boxShadow: selected
+      ? `0 0 30px ${data.color}99, inset 0 0 20px ${data.color}20`
+      : `0 0 18px ${data.color}55, inset 0 0 15px ${data.color}12`,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    color: "#f1f5f9",
+    cursor: "pointer",
+    transition: "box-shadow 0.2s ease",
+  };
 
   return (
-    <div
-      style={{
-        width: 190,
-        padding: 16,
-        borderRadius: 12,
-        background: "#858987",
-        border: `2px solid ${selected ? "#D99A83" : statusConfig.color}`,
-        color: "#202326",
-        boxShadow: selected
-          ? "0 0 0 4px #8B493B45, 0 8px 24px #00000050"
-          : "0 4px 12px #00000030",
-        cursor: "pointer",
-        transition: "all 180ms ease",
-      }}
-    >
+    <div style={cardStyle}>
       <Handle
         type="target"
         position={Position.Top}
-        style={{ background: "#D99A83", width: 8, height: 8 }}
+        style={{
+          width: 8,
+          height: 8,
+          background: data.color,
+          border: "none",
+        }}
       />
 
-      <div className="flex items-center justify-between gap-2">
-        <div className="font-bold text-sm">
-          {data.label}
-        </div>
+      <Icon
+        size={27}
+        color={data.color}
+        strokeWidth={1.8}
+        style={{
+          filter: `drop-shadow(0 0 7px ${data.color})`,
+        }}
+      />
 
-        <Activity size={15} color={statusConfig.color} />
-      </div>
-
-      <div className="text-xs mt-2 opacity-75">
-        {data.description}
+      <div
+        style={{
+          fontSize: 13,
+          fontWeight: 700,
+          textAlign: "center",
+        }}
+      >
+        {data.label}
       </div>
 
       <div
-        className="inline-flex items-center gap-1.5 mt-3 px-2 py-1 rounded-md text-xs font-bold"
         style={{
-          background: statusConfig.background,
-          color: statusConfig.text,
+          fontSize: 9,
+          letterSpacing: 1,
+          color: "#94a3b8",
+        }}
+      >
+        {data.type}
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 5,
+          padding: "4px 9px",
+          borderRadius: 20,
+          background: `${statusColor}18`,
+          color: statusColor,
+          fontSize: 9,
+          fontWeight: 700,
         }}
       >
         <span
-          className="w-1.5 h-1.5 rounded-full"
-          style={{ background: statusConfig.text }}
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: "50%",
+            background: statusColor,
+            boxShadow: `0 0 7px ${statusColor}`,
+          }}
         />
         {data.status}
+      </div>
+
+      <div
+        style={{
+          fontSize: 10,
+          color: "#64748b",
+          fontFamily: "monospace",
+        }}
+      >
+        {data.ip}
       </div>
 
       <Handle
         type="source"
         position={Position.Bottom}
-        style={{ background: "#D99A83", width: 8, height: 8 }}
+        style={{
+          width: 8,
+          height: 8,
+          background: data.color,
+          border: "none",
+        }}
       />
     </div>
   );
 }
 
-const nodeTypes = {
+// --------------------------------------------------
+// ANIMATED CONNECTIONS
+// --------------------------------------------------
+
+function EnergyEdge({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  style,
+}: EdgeProps) {
+  const [path] = getBezierPath({
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    sourcePosition,
+    targetPosition,
+  });
+
+  const color = (style?.stroke as string) || "#28e6c1";
+
+  return (
+    <>
+      <BaseEdge
+        id={id}
+        path={path}
+        style={{
+          stroke: color,
+          strokeWidth: 2,
+          strokeDasharray: "7 6",
+          filter: `drop-shadow(0 0 5px ${color})`,
+        }}
+      />
+
+      <circle r="3" fill={color}>
+        <animateMotion
+          dur="3s"
+          repeatCount="indefinite"
+          path={path}
+        />
+      </circle>
+
+      <circle r="2" fill="#ffffff">
+        <animateMotion
+          dur="3s"
+          begin="1.5s"
+          repeatCount="indefinite"
+          path={path}
+        />
+      </circle>
+    </>
+  );
+}
+
+// --------------------------------------------------
+// NODE AND EDGE REGISTRATION
+// --------------------------------------------------
+
+const nodeTypes: NodeTypes = {
   device: DeviceNode,
 };
 
-const initialNodes: Node<DeviceData>[] = [
+const edgeTypes: EdgeTypes = {
+  energy: EnergyEdge,
+};
+
+// --------------------------------------------------
+// NETWORK NODES
+// --------------------------------------------------
+
+const initialNodes: DeviceNodeType[] = [
   {
     id: "router",
     type: "device",
-    position: { x: 300, y: 30 },
+    position: { x: 390, y: 80 },
     data: {
       label: "Core Router",
-      status: "Online",
-      description: "Main network gateway",
+      type: "NETWORK ROUTER",
       ip: "192.168.1.1",
-      deviceType: "Router",
-      connected: ["Core Switch"],
-      issue: "No issue detected in demo data.",
-      action: "Continue monitoring router connectivity.",
+      status: "ONLINE",
+      color: "#28e6c1",
+      icon: "router",
+      cpu: "24%",
+      memory: "38%",
+      latency: "12 ms",
+      description: "Main network routing device.",
     },
   },
   {
     id: "switch",
     type: "device",
-    position: { x: 300, y: 200 },
+    position: { x: 390, y: 320 },
     data: {
       label: "Core Switch",
-      status: "Incident",
-      description: "Possible connectivity issue",
+      type: "NETWORK SWITCH",
       ip: "192.168.1.2",
-      deviceType: "Network Switch",
-      connected: [
-        "Core Router",
-        "VPN Gateway",
-        "Application Server",
-        "Test Endpoint",
-      ],
-      issue: "Possible uplink connectivity failure.",
-      action: "Inspect uplink connectivity and run a switch health check.",
+      status: "INCIDENT",
+      color: "#ff3d91",
+      icon: "switch",
+      cpu: "92%",
+      memory: "86%",
+      latency: "245 ms",
+      description:
+        "High resource usage detected. This incident requires investigation.",
     },
   },
   {
     id: "vpn",
     type: "device",
-    position: { x: 30, y: 370 },
+    position: { x: 50, y: 590 },
     data: {
       label: "VPN Gateway",
-      status: "Online",
-      description: "Remote access gateway",
+      type: "SECURE GATEWAY",
       ip: "192.168.1.10",
-      deviceType: "VPN Gateway",
-      connected: ["Core Switch"],
-      issue: "No issue detected in demo data.",
-      action: "Continue monitoring VPN connectivity.",
+      status: "ONLINE",
+      color: "#28e6c1",
+      icon: "vpn",
+      cpu: "31%",
+      memory: "42%",
+      latency: "18 ms",
+      description: "Secure remote access gateway.",
     },
   },
   {
     id: "server",
     type: "device",
-    position: { x: 300, y: 370 },
+    position: { x: 390, y: 590 },
     data: {
       label: "Application Server",
-      status: "Online",
-      description: "Hosts the application",
+      type: "SERVER NODE",
       ip: "192.168.1.20",
-      deviceType: "Application Server",
-      connected: ["Core Switch"],
-      issue: "No issue detected in demo data.",
-      action: "Continue monitoring application availability.",
+      status: "ONLINE",
+      color: "#28e6c1",
+      icon: "server",
+      cpu: "45%",
+      memory: "61%",
+      latency: "22 ms",
+      description: "Hosts the main application services.",
     },
   },
   {
     id: "endpoint",
     type: "device",
-    position: { x: 570, y: 370 },
+    position: { x: 730, y: 590 },
     data: {
       label: "Test Endpoint",
-      status: "Affected",
-      description: "Experiencing connectivity issues",
+      type: "CLIENT NODE",
       ip: "192.168.1.50",
-      deviceType: "Client Endpoint",
-      connected: ["Core Switch"],
-      issue: "Possible network connectivity disruption.",
-      action: "Check endpoint connectivity and test communication with the gateway.",
+      status: "AFFECTED",
+      color: "#ffb547",
+      icon: "endpoint",
+      cpu: "68%",
+      memory: "73%",
+      latency: "185 ms",
+      description: "Elevated latency detected on this endpoint.",
     },
   },
 ];
 
+// --------------------------------------------------
+// NETWORK EDGES
+// --------------------------------------------------
+
 const initialEdges: Edge[] = [
   {
-    id: "e1",
+    id: "router-switch",
     source: "router",
     target: "switch",
-    animated: true,
-    style: { stroke: "#8B493B", strokeWidth: 2.5 },
+    type: "energy",
+    style: { stroke: "#28e6c1" },
   },
   {
-    id: "e2",
+    id: "switch-vpn",
     source: "switch",
     target: "vpn",
-    style: { stroke: "#28734D", strokeWidth: 2 },
+    type: "energy",
+    style: { stroke: "#28e6c1" },
   },
   {
-    id: "e3",
+    id: "switch-server",
     source: "switch",
     target: "server",
-    style: { stroke: "#28734D", strokeWidth: 2 },
+    type: "energy",
+    style: { stroke: "#28e6c1" },
   },
   {
-    id: "e4",
+    id: "switch-endpoint",
     source: "switch",
     target: "endpoint",
-    animated: true,
-    style: { stroke: "#A66B32", strokeWidth: 2.5 },
+    type: "energy",
+    style: { stroke: "#ffb547" },
   },
 ];
 
-export default function NetworkTopology() {
+// --------------------------------------------------
+// METRIC COMPONENT
+// --------------------------------------------------
+
+function Metric({
+  icon,
+  label,
+  value,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div
+      style={{
+        padding: 11,
+        borderRadius: 8,
+        background: "#102235",
+        border: "1px solid #203447",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          color: "#64748b",
+          fontSize: 9,
+          marginBottom: 8,
+        }}
+      >
+        {icon}
+        {label}
+      </div>
+
+      <div
+        style={{
+          color: "#e2e8f0",
+          fontSize: 15,
+          fontWeight: 700,
+        }}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
+// --------------------------------------------------
+// LEGEND
+// --------------------------------------------------
+
+function Legend({
+  color,
+  label,
+}: {
+  color: string;
+  label: string;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 7,
+        color: "#94a3b8",
+        fontSize: 10,
+        fontWeight: 700,
+      }}
+    >
+      <span
+        style={{
+          width: 7,
+          height: 7,
+          borderRadius: "50%",
+          background: color,
+          boxShadow: `0 0 8px ${color}`,
+        }}
+      />
+      {label}
+    </div>
+  );
+}
+
+// --------------------------------------------------
+// MAIN NETWORK COMPONENT
+// --------------------------------------------------
+
+function NetworkTopologyContent() {
   const [selectedDevice, setSelectedDevice] =
-    useState<DeviceData | null>(null);
+    useState<DeviceNodeType | null>(null);
 
-  const [selectedNodeId, setSelectedNodeId] =
-    useState<string | null>(null);
-
-  const networkStats = useMemo(() => {
-    const online = initialNodes.filter(
-      (node) => node.data.status === "Online"
-    ).length;
-
-    const incidents = initialNodes.filter(
-      (node) => node.data.status === "Incident"
-    ).length;
-
-    const affected = initialNodes.filter(
-      (node) => node.data.status === "Affected"
-    ).length;
-
-    return { online, incidents, affected };
-  }, []);
-
-  const clearSelection = () => {
-    setSelectedDevice(null);
-    setSelectedNodeId(null);
+  const handleNodeClick = (
+    _event: MouseEvent,
+    node: Node
+  ) => {
+    setSelectedDevice(node as DeviceNodeType);
   };
 
   return (
-    <div className="space-y-4">
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "760px",
+        minHeight: "760px",
+        overflow: "hidden",
+        borderRadius: 14,
+        backgroundColor: "#06111d",
+        backgroundImage: `
+          radial-gradient(rgba(90,130,150,0.18) 1px, transparent 1px)
+        `,
+        backgroundSize: "32px 32px",
+      }}
+    >
+      {/* CANVAS */}
 
-      {/* NETWORK HEALTH SUMMARY */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-xl p-4 bg-[#292B2D] border border-white/10">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-gray-400">ONLINE DEVICES</p>
-            <CheckCircle2 size={18} className="text-green-400" />
-          </div>
-          <p className="text-2xl font-bold mt-3 text-green-300">
-            {networkStats.online}
-          </p>
-        </div>
-
-        <div className="rounded-xl p-4 bg-[#292B2D] border border-white/10">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-gray-400">ACTIVE INCIDENTS</p>
-            <AlertTriangle size={18} className="text-red-400" />
-          </div>
-          <p className="text-2xl font-bold mt-3 text-red-300">
-            {networkStats.incidents}
-          </p>
-        </div>
-
-        <div className="rounded-xl p-4 bg-[#292B2D] border border-white/10">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-gray-400">AFFECTED DEVICES</p>
-            <XCircle size={18} className="text-orange-300" />
-          </div>
-          <p className="text-2xl font-bold mt-3 text-orange-300">
-            {networkStats.affected}
-          </p>
-        </div>
-      </div>
-
-      {/* NETWORK LEGEND */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl bg-[#292B2D] border border-white/10 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-green-600" />
-          <span className="text-xs text-gray-300">Online</span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#8B493B]" />
-          <span className="text-xs text-gray-300">Incident</span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#A66B32]" />
-          <span className="text-xs text-gray-300">Affected</span>
-        </div>
-
-        <div className="flex items-center gap-2 ml-auto">
-          <Network size={15} className="text-[#D99A83]" />
-          <span className="text-xs text-gray-400">
-            Select a device to inspect
-          </span>
-        </div>
-      </div>
-
-      {/* NETWORK MAP AND DEVICE INSPECTOR */}
-      <div className="flex flex-col lg:flex-row gap-4 w-full">
-
-        {/* NETWORK MAP */}
-        <div
-          className="flex-1 min-w-0 rounded-xl overflow-hidden"
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          width: "100%",
+          height: "100%",
+          zIndex: 1,
+        }}
+      >
+        <ReactFlow
+          nodes={initialNodes}
+          edges={initialEdges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          onNodeClick={handleNodeClick}
+          fitView
+          fitViewOptions={{ padding: 0.2 }}
+          minZoom={0.3}
+          maxZoom={1.5}
           style={{
-            height: 560,
-            background: "#141414",
-            border: "1px solid #555",
+            width: "100%",
+            height: "100%",
           }}
+          proOptions={{ hideAttribution: true }}
         >
-          <ReactFlow
-            nodes={initialNodes.map((node) => ({
-              ...node,
-              selected: node.id === selectedNodeId,
-            }))}
-            edges={initialEdges}
-            nodeTypes={nodeTypes}
-            fitView
-            fitViewOptions={{ padding: 0.2 }}
-            onNodeClick={(_, node) => {
-              setSelectedDevice(node.data as DeviceData);
-              setSelectedNodeId(node.id);
+          <Background
+            color="#203447"
+            gap={32}
+            size={1}
+          />
+
+          <Controls />
+
+          <MiniMap
+            nodeColor={(node) => {
+              return (node.data as DeviceData).color;
             }}
-            onPaneClick={clearSelection}
-          >
-            <Background color="#555" gap={20} />
-            <Controls />
+            maskColor="rgba(2, 10, 20, 0.75)"
+          />
+        </ReactFlow>
+      </div>
 
-            <MiniMap
-              nodeColor={(node) => {
-                const status = (node.data as DeviceData).status;
+      {/* GLOBAL CANVAS STYLES */}
 
-                if (status === "Incident") return "#8B493B";
-                if (status === "Affected") return "#A66B32";
+      <style>
+        {`
+          .react-flow {
+            width: 100% !important;
+            height: 100% !important;
+            background: transparent !important;
+          }
 
-                return "#28734D";
-              }}
-            />
-          </ReactFlow>
-        </div>
+          .react-flow__node {
+            background: transparent !important;
+            border: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            outline: none !important;
+            overflow: visible !important;
+          }
 
-        {/* DEVICE DETAILS PANEL */}
+          .react-flow__node.selected {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+          }
+
+          .react-flow__node:focus,
+          .react-flow__node:focus-visible {
+            outline: none !important;
+          }
+
+          .react-flow__controls {
+            background: #0c1b2a !important;
+            border: 1px solid #263b4d !important;
+          }
+
+          .react-flow__controls-button {
+            background: #0c1b2a !important;
+            fill: #cbd5e1 !important;
+            border-bottom: 1px solid #263b4d !important;
+          }
+
+          .react-flow__minimap {
+            background: #0c1b2a !important;
+            border: 1px solid #263b4d !important;
+          }
+
+          .react-flow__attribution {
+            display: none !important;
+          }
+        `}
+      </style>
+
+      {/* HEADER */}
+
+      <div
+        style={{
+          position: "absolute",
+          top: 22,
+          left: 25,
+          zIndex: 5,
+          pointerEvents: "none",
+        }}
+      >
         <div
-          className="w-full lg:w-72 shrink-0 rounded-xl p-5"
           style={{
-            background: "#292B2D",
-            border: "1px solid #494D4F",
-            color: "#E5E2DC",
-            minHeight: 300,
+            color: "#e2e8f0",
+            fontSize: 19,
+            fontWeight: 800,
+            letterSpacing: 1,
           }}
         >
-          <p className="text-xs font-bold tracking-widest text-[#C98A76]">
-            DEVICE INSPECTOR
-          </p>
+          NETWORK TOPOLOGY
+        </div>
 
-          {selectedDevice ? (
-            <>
-              <h3 className="text-xl font-bold mt-5">
-                {selectedDevice.label}
-              </h3>
-
-              <p className="text-xs text-[#AEB1B0] mt-1">
-                {selectedDevice.deviceType}
-              </p>
-
-              <div className="mt-5 p-3 rounded-lg bg-[#36393B]">
-                <p className="text-xs text-[#AEB1B0]">
-                  DEVICE STATUS
-                </p>
-
-                <p
-                  className={`text-sm font-bold mt-2 ${
-                    selectedDevice.status === "Online"
-                      ? "text-[#82B99A]"
-                      : selectedDevice.status === "Incident"
-                      ? "text-[#D99A83]"
-                      : "text-[#D5A36D]"
-                  }`}
-                >
-                  ● {selectedDevice.status}
-                </p>
-              </div>
-
-              <div className="mt-5">
-                <p className="text-xs text-[#AEB1B0]">
-                  IP ADDRESS
-                </p>
-                <p className="text-sm font-semibold mt-1">
-                  {selectedDevice.ip}
-                </p>
-              </div>
-
-              <div className="mt-5">
-                <p className="text-xs text-[#AEB1B0]">
-                  CONNECTED DEVICES
-                </p>
-
-                <div className="mt-2 space-y-2">
-                  {selectedDevice.connected.map((device) => (
-                    <div
-                      key={device}
-                      className="text-xs bg-[#36393B] rounded-md px-3 py-2"
-                    >
-                      ↔ {device}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-5">
-                <p className="text-xs text-[#AEB1B0]">
-                  DETECTED ISSUE
-                </p>
-                <p className="text-sm mt-2 leading-relaxed">
-                  {selectedDevice.issue}
-                </p>
-              </div>
-
-              <div className="mt-5 p-3 rounded-lg bg-[#414345] border border-[#8B493B]">
-                <p className="text-xs font-bold text-[#D99A83]">
-                  RECOMMENDED ACTION
-                </p>
-                <p className="text-xs mt-2 leading-relaxed text-[#E5E2DC]">
-                  {selectedDevice.action}
-                </p>
-              </div>
-
-              <button
-                onClick={clearSelection}
-                className="w-full mt-5 rounded-lg py-2 text-xs font-semibold bg-[#8B493B] hover:bg-[#713D30] text-white transition"
-              >
-                Clear Selection
-              </button>
-            </>
-          ) : (
-            <div className="mt-10 text-center">
-              <div className="text-4xl text-[#8B493B]">
-                <Network size={36} className="mx-auto" />
-              </div>
-
-              <p className="text-sm font-semibold mt-4">
-                No Device Selected
-              </p>
-
-              <p className="text-xs text-[#AEB1B0] mt-2 leading-relaxed">
-                Click any device on the network map to inspect its details.
-              </p>
-            </div>
-          )}
+        <div
+          style={{
+            color: "#64748b",
+            fontSize: 11,
+            marginTop: 5,
+          }}
+        >
+          LIVE NETWORK INFRASTRUCTURE MONITORING
         </div>
       </div>
 
-      <p className="text-xs text-gray-400">
-        Demo network visualization. Device states and connection health
-        are simulated and do not represent live infrastructure.
-      </p>
+      {/* MONITORING STATUS */}
+
+      <div
+        style={{
+          position: "absolute",
+          top: 25,
+          right: 25,
+          zIndex: 5,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          color: "#28e6c1",
+          fontSize: 10,
+          fontWeight: 700,
+          pointerEvents: "none",
+        }}
+      >
+        <span
+          style={{
+            width: 7,
+            height: 7,
+            borderRadius: "50%",
+            background: "#28e6c1",
+            boxShadow: "0 0 10px #28e6c1",
+          }}
+        />
+        NETWORK MONITORING ACTIVE
+      </div>
+
+      {/* DEVICE INSPECTOR */}
+
+      {selectedDevice && (
+        <div
+          style={{
+            position: "absolute",
+            top: 75,
+            right: 20,
+            zIndex: 10,
+            width: 280,
+            padding: 20,
+            borderRadius: 14,
+            border: `1px solid ${selectedDevice.data.color}66`,
+            background: "rgba(8,20,33,0.97)",
+            boxShadow: `0 0 25px ${selectedDevice.data.color}22`,
+            color: "#e2e8f0",
+            backdropFilter: "blur(15px)",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: 20,
+            }}
+          >
+            <div style={{ fontSize: 13, fontWeight: 800 }}>
+              DEVICE INSPECTOR
+            </div>
+
+            <button
+              onClick={() => setSelectedDevice(null)}
+              style={{
+                border: "none",
+                background: "transparent",
+                color: "#94a3b8",
+                cursor: "pointer",
+              }}
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              marginBottom: 18,
+            }}
+          >
+            <div
+              style={{
+                width: 45,
+                height: 45,
+                borderRadius: 10,
+                border: `1px solid ${selectedDevice.data.color}`,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: selectedDevice.data.color,
+              }}
+            >
+              {(() => {
+                const Icon = getDeviceIcon(
+                  selectedDevice.data.icon
+                );
+                return <Icon size={24} />;
+              })()}
+            </div>
+
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>
+                {selectedDevice.data.label}
+              </div>
+
+              <div
+                style={{
+                  fontSize: 10,
+                  color: "#64748b",
+                  marginTop: 4,
+                }}
+              >
+                {selectedDevice.data.ip}
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              padding: 10,
+              borderRadius: 8,
+              background: `${selectedDevice.data.color}12`,
+              color: selectedDevice.data.color,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 11,
+              fontWeight: 700,
+              marginBottom: 16,
+            }}
+          >
+            {selectedDevice.data.status === "ONLINE" ? (
+              <CheckCircle2 size={15} />
+            ) : (
+              <AlertTriangle size={15} />
+            )}
+
+            {selectedDevice.data.status}
+          </div>
+
+          <div
+            style={{
+              fontSize: 11,
+              color: "#94a3b8",
+              marginBottom: 16,
+              lineHeight: 1.6,
+            }}
+          >
+            {selectedDevice.data.description}
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 10,
+            }}
+          >
+            <Metric
+              icon={<Cpu size={15} />}
+              label="CPU USAGE"
+              value={selectedDevice.data.cpu}
+            />
+
+            <Metric
+              icon={<HardDrive size={15} />}
+              label="MEMORY"
+              value={selectedDevice.data.memory}
+            />
+
+            <Metric
+              icon={<Clock size={15} />}
+              label="LATENCY"
+              value={selectedDevice.data.latency}
+            />
+
+            <Metric
+              icon={<Activity size={15} />}
+              label="DEVICE"
+              value="ACTIVE"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* LEGEND */}
+
+      <div
+        style={{
+          position: "absolute",
+          bottom: 18,
+          left: 20,
+          zIndex: 5,
+          display: "flex",
+          flexWrap: "wrap",
+          gap: 16,
+          padding: "10px 14px",
+          borderRadius: 8,
+          border: "1px solid #203447",
+          background: "rgba(6,17,29,0.92)",
+          pointerEvents: "none",
+        }}
+      >
+        <Legend color="#28e6c1" label="ONLINE" />
+        <Legend color="#ff3d91" label="INCIDENT" />
+        <Legend color="#ffb547" label="AFFECTED" />
+      </div>
     </div>
+  );
+}
+
+// --------------------------------------------------
+// EXPORT
+// --------------------------------------------------
+
+export default function NetworkTopology() {
+  return (
+    <ReactFlowProvider>
+      <NetworkTopologyContent />
+    </ReactFlowProvider>
   );
 }
