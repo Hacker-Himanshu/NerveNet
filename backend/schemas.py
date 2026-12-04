@@ -64,3 +64,35 @@ class ExecutionOutcomeRequest(BaseModel):
         min_length=1,
         max_length=2000
     )
+class LoginRequest(BaseModel):
+    username: str = Field(
+        min_length=3,
+        max_length=100
+    )
+
+    password: str = Field(
+        min_length=10,
+        max_length=128
+    )
+class ApprovalLevelUpdate(BaseModel):
+    level_name: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=100
+    )
+
+    assigned_role: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=100
+    )
+
+    approval_timeout_minutes: int | None = Field(
+        default=None,
+        ge=1,
+        le=1440
+    )
+
+    is_active: bool | None = None
+
+    model_config = ConfigDict(extra="forbid")

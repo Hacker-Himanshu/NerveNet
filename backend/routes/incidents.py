@@ -1,10 +1,11 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import Incident
-from datetime import datetime
 from backend.models import Incident, IncidentHistory
+
 
 router = APIRouter(
     prefix="/incidents",
@@ -12,33 +13,43 @@ router = APIRouter(
 )
 
 
+def incident_to_dict(incident):
+    return {
+        "incident_id": incident.incident_code,
+        "summary": incident.summary,
+        "affected_device": incident.affected_device,
+        "alert_type": incident.alert_type,
+        "severity": incident.severity,
+        "incident_category": incident.incident_category,
+        "risk_level": incident.risk_level,
+        "approval_type": incident.approval_type,
+        "recommended_action": incident.recommended_action,
+        "automatic_execution_enabled": (
+            incident.automatic_execution_enabled
+        ),
+        "proposed_runbook": incident.proposed_runbook,
+        "evidence": incident.evidence,
+        "status": incident.status,
+        "repeat_count": incident.repeat_count,
+        "decision": incident.decision,
+        "decision_reason": incident.decision_reason,
+        "result": incident.result,
+        "created_at": incident.created_at,
+        "updated_at": incident.updated_at
+    }
+
+
 @router.get("/")
 def list_incidents(db: Session = Depends(get_db)):
-
     incidents = (
         db.query(Incident)
         .order_by(Incident.created_at.desc())
         .all()
     )
 
-    return [
-        {
-            "incident_id": incident.incident_code,
-            "summary": incident.summary,
-            "affected_device": incident.affected_device,
-            "alert_type": incident.alert_type,
-            "severity": incident.severity,
-            "status": incident.status,
-            "proposed_runbook": incident.proposed_runbook,
-            "decision": incident.decision,
-            "decision_reason": incident.decision_reason,
-            "result": incident.result,
-            "repeat_count": incident.repeat_count,
-            "created_at": incident.created_at,
-            "updated_at": incident.updated_at
-        }
-        for incident in incidents
-    ]
+    return [incident_to_dict(incident) for incident in incidents]
+
+
 @router.get("/{incident_code}")
 def get_incident(
     incident_code: str,
@@ -56,32 +67,23 @@ def get_incident(
             detail="Incident not found"
         )
 
-    return {
-        "incident_id": incident.incident_code,
-        "summary": incident.summary,
-        "affected_device": incident.affected_device,
-        "alert_type": incident.alert_type,
-        "severity": incident.severity,
-        "evidence": incident.evidence,
-        "status": incident.status,
-        "repeat_count": incident.repeat_count,
-        "decision": incident.decision,
-        "decision_reason": incident.decision_reason,
-        "result": incident.result,
-        "created_at": incident.created_at,
-        "updated_at": incident.updated_at,
-        "history": [
-            {
-                "event_type": event.event_type,
-                "details": event.details,
-                "created_at": event.created_at
-            }
-            for event in sorted(
-                incident.history,
-                key=lambda event: event.created_at
-            )
-        ]
-    }
+    result = incident_to_dict(incident)
+
+    result["history"] = [
+        {
+            "event_type": event.event_type,
+            "details": event.details,
+            "created_at": event.created_at
+        }
+        for event in sorted(
+            incident.history,
+            key=lambda event: event.created_at
+        )
+    ]
+
+    return result
+
+
 @router.post("/{incident_code}/investigate")
 def start_investigation(
     incident_code: str,
@@ -121,4 +123,4 @@ def start_investigation(
         "incident_id": incident.incident_code,
         "status": incident.status,
         "message": "Incident investigation started."
-    }   
+    }
