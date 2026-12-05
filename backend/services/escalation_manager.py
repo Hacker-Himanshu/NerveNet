@@ -11,6 +11,7 @@ from backend.models import (
     ApprovalHistory,
     ApprovalNotification
 )
+from backend.services.emergency_recovery import execute_autonomous_emergency_recovery
 
 
 def process_expired_approvals(db: Session):
@@ -161,7 +162,7 @@ def process_expired_approvals(db: Session):
         else:
 
             # No higher active level exists.
-            # Stop the approval process and require manual attention.
+            # Lock the expired request atomically and activate Autonomous Emergency Recovery.
             updated = (
                 db.query(ApprovalRequest)
                 .filter(
@@ -173,7 +174,7 @@ def process_expired_approvals(db: Session):
                 .update(
                     {
                         ApprovalRequest.approval_status:
-                            "NEEDS_ATTENTION",
+                            "EMERGENCY_PROCESSING",
                         ApprovalRequest.completed_at: now,
                         ApprovalRequest.updated_at: now
                     },
@@ -185,18 +186,21 @@ def process_expired_approvals(db: Session):
                 db.rollback()
                 continue
 
+            db.expire(approval)
+            approval = (
+                db.query(ApprovalRequest)
+                .filter(ApprovalRequest.id == request_id)
+                .first()
+            )
             incident = (
                 db.query(Incident)
                 .filter(Incident.id == incident_id)
                 .first()
             )
 
-            if incident is None:
+            if approval is None or incident is None:
                 db.rollback()
                 continue
-
-            incident.status = "Needs attention"
-            incident.updated_at = now
 
             db.add(ApprovalHistory(
                 approval_request_id=request_id,
@@ -204,19 +208,8 @@ def process_expired_approvals(db: Session):
                 approval_level=old_level,
                 decision="FINAL_TIMEOUT",
                 comments=(
-                    "Final approval deadline expired. "
-                    "Manual intervention is required."
-                )
-            ))
-
-            db.add(ApprovalNotification(
-                approval_request_id=request_id,
-                recipient_role="MANAGEMENT_TEAM",
-                notification_type="FINAL_APPROVAL_TIMEOUT",
-                message=(
-                    f"Incident {incident.incident_code} reached "
-                    "the final approval timeout. Manual intervention "
-                    "is required. No repair was authorized."
+                    "All 4 approval levels timed out. "
+                    "Timeout is not treated as approval; activating Autonomous Emergency Recovery."
                 )
             ))
 
@@ -224,17 +217,25 @@ def process_expired_approvals(db: Session):
                 incident_id=incident_id,
                 event_type="final_approval_timeout",
                 details=(
-                    "Final approval authority did not respond. "
-                    "Incident requires manual intervention."
+                    "All four approval levels failed to respond before their deadlines. "
+                    "Activating Autonomous Emergency Recovery."
                 )
             ))
+
+            recovery_result = execute_autonomous_emergency_recovery(
+                db=db,
+                approval=approval,
+                incident=incident,
+                now=now,
+            )
 
             db.commit()
 
             processed.append({
                 "approval_request_id": request_id,
-                "result": "NEEDS_ATTENTION",
-                "final_level": old_level
+                "result": recovery_result["recovery_status"],
+                "final_level": old_level,
+                "kb_procedure_code": recovery_result.get("kb_procedure_code"),
             })
 
     return processed

@@ -1,0 +1,143 @@
+id: incorrect_ip_recovery
+name: Incorrect IP Configuration Recovery
+version: "1.0"
+module: repair_safety
+status: active
+
+description: >
+  Diagnose IP subnet mismatches and incorrect interface address assignments.
+  Requires human approval before flushing or reassigning IP addresses to avoid
+  breaking active management sessions or creating address conflicts.
+
+supported_fault:
+  type: incorrect_ip
+  description: Device interface configured with an incorrect IP address or subnet.
+
+required_evidence:
+  - device_name
+  - interface_name
+  - configured_ip
+  - expected_subnet
+
+prechecks:
+  - Inspect current interface IP addresses and subnet masks.
+  - Inspect device routing table and default gateway configuration.
+  - Verify the target IP is not already in use to prevent IP conflicts.
+  - Save the current interface address and route state before making changes.
+  - Stop and escalate when required evidence is missing or the proposed action is unsafe.
+
+risk:
+  level: low
+  approval_required: true
+  approval_required_for:
+    - high
+    - critical
+  automatic_execution_allowed: true
+  automatic_execution_risk_levels:
+    - low
+  human_verification_required: true
+
+automation:
+  enabled: true
+  mode: policy_controlled
+  repair_high_risk: false
+  max_retries: 2
+  verify_after_repair: true
+  rollback_on_failure: true
+
+repair_steps:
+  - step: 1
+    action: Detect connectivity failure caused by an incorrect interface IP address.
+  - step: 2
+    action: Collect interface address, routing table, and ping/traceroute evidence.
+  - step: 3
+    action: Assess risk of IP address change and verify target subnet details.
+  - step: 4
+    action: Explain the IP mismatch, evidence, uncertainty, impact, proposed address restore, risks, and rollback plan.
+  - step: 5
+    action: Obtain informed human approval before modifying interface IP addressing.
+  - step: 6
+    action: Stop and escalate if approval is rejected, more information is requested, or a safety check fails.
+  - step: 7
+    action: Execute the approved IP configuration recovery simulation after all safety checks pass.
+  - step: 8
+    action: Run post-repair IP address, routing table, and ping verification checks.
+  - step: 9
+    action: Request separate human verification before completing the workflow.
+
+human_approval:
+  required: true
+  stage: pre_repair
+  required_risk_levels:
+    - high
+    - critical
+  available_decisions:
+    - approve
+    - reject
+    - more_information
+  on_approved: execute_only_after_safety_checks
+  on_rejected: stop_and_escalate
+  on_more_information: stop_and_investigate
+  approval_does_not_override_safety_checks: true
+  explanation_fields:
+    - what_happened
+    - evidence
+    - what_is_unknown
+    - potential_impact
+    - proposed_action
+    - expected_result
+    - risks
+    - rollback_plan
+
+human_verification:
+  required: true
+  stage: post_repair
+  on_verified: continue_workflow
+  on_rejected: rollback_and_investigate
+
+verification:
+  - Confirm interface holds the approved IP/prefix configuration.
+  - Confirm end-to-end ping and traceroute to peer devices succeed.
+  - Confirm routing table matches expected subnet routes.
+
+rollback:
+  required: true
+  on_verification_failure: true
+  on_pre_repair_rejection: no_change_and_escalate
+  instructions: >
+    Reapply the prior saved IP configuration only if restoration is safe and
+    out-of-band access will not be lost. A simulated rollback must never be
+    described as a real configuration restore.
+
+escalation:
+  - condition: "Required evidence is missing or invalid"
+    action: "Stop execution and collect interface/route evidence or escalate to a network administrator"
+  - condition: "Root cause is unknown or cannot be verified"
+    action: "Stop repair execution and escalate for further diagnosis"
+  - condition: "Human rejects the proposed action"
+    action: "Do not execute the repair; record the decision and escalate"
+  - condition: "Human requests more information"
+    action: "Pause execution and investigate; do not treat this as approval"
+  - condition: "Physical damage is suspected"
+    action: "Stop repair and request physical inspection"
+  - condition: "Automatic repair or verification fails"
+    action: "Stop retries, use rollback only when safe, and investigate"
+  - condition: "Rollback is unsafe or unsuccessful"
+    action: "Escalate immediately to the network administrator"
+
+history:
+  record_required: true
+  fields:
+    - timestamp
+    - device_name
+    - interface_name
+    - detected_fault
+    - risk_level
+    - evidence_source
+    - approval_decision
+    - approver_label
+    - action_taken
+    - execution_result
+    - human_verification_status
+    - verification_result
+    - rollback_status

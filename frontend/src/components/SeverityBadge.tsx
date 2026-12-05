@@ -1,7 +1,17 @@
+import {
+  AlertOctagon,
+  AlertTriangle,
+  Info,
+  CheckCircle2,
+} from "lucide-react";
 
-import { AlertOctagon, AlertTriangle, Info, CheckCircle2 } from "lucide-react";
-
-export type Severity = "Critical" | "High" | "Medium" | "Low";
+export type Severity =
+  | "Critical"
+  | "High"
+  | "Medium"
+  | "Low"
+  | "Warning"
+  | "Unknown";
 
 interface SeverityBadgeProps {
   severity: Severity;
@@ -28,6 +38,16 @@ const severityConfig = {
     label: "LOW",
     icon: CheckCircle2,
     styles: "bg-green-900/30 text-green-300 border-green-400/30",
+  },
+  Warning: {
+    label: "WARNING",
+    icon: AlertTriangle,
+    styles: "bg-yellow-900/30 text-yellow-300 border-yellow-400/30",
+  },
+  Unknown: {
+    label: "UNKNOWN",
+    icon: Info,
+    styles: "bg-gray-800/40 text-gray-300 border-gray-400/30",
   },
 };
 

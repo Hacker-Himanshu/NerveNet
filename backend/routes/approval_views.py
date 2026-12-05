@@ -10,8 +10,10 @@ from backend.models import (
     ApprovalRequest,
     ApprovalLevel,
     ApprovalHistory,
-    ApprovalNotification
+    ApprovalNotification,
+    EmergencyRecoveryLog
 )
+from backend.routes.emergency_recovery import serialize_recovery_log
 
 from backend.services.auth_security import get_current_user
 
@@ -31,25 +33,16 @@ def get_pending_approvals(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user)
 ):
-    query = (
+    results = (
         db.query(ApprovalRequest, Incident)
         .join(
             Incident,
             ApprovalRequest.incident_id == Incident.id
         )
         .filter(ApprovalRequest.approval_status == "WAITING")
+        .order_by(ApprovalRequest.created_at.desc())
+        .all()
     )
-
-    # Administrators see requests assigned to their role.
-    # Super Admin can view all pending requests.
-    if current_user.role != "SUPER_ADMIN":
-        query = query.filter(
-            ApprovalRequest.assigned_role == current_user.role
-        )
-
-    results = query.order_by(
-        ApprovalRequest.created_at.desc()
-    ).all()
 
     return [
         {
@@ -64,6 +57,68 @@ def get_pending_approvals(
             "approval_status": request.approval_status,
             "deadline": request.deadline,
             "created_at": request.created_at
+        }
+        for request, incident in results
+    ]
+
+
+@router.get("/requests")
+def get_approval_requests(
+    status: str | None = None,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user)
+):
+    """List approval requests across all escalation levels and statuses."""
+    query = (
+        db.query(ApprovalRequest, Incident)
+        .join(
+            Incident,
+            ApprovalRequest.incident_id == Incident.id
+        )
+    )
+
+    if status:
+        query = query.filter(
+            ApprovalRequest.approval_status == status.upper()
+        )
+
+    results = query.order_by(
+        ApprovalRequest.created_at.desc()
+    ).all()
+    results.sort(
+        key=lambda pair: (
+            0 if pair[0].approval_status == "WAITING" else 1,
+            -(pair[0].created_at.timestamp() if pair[0].created_at else 0),
+        )
+    )
+
+    request_ids = [req.id for req, _ in results]
+    recovery_map = {}
+    if request_ids:
+        recovery_rows = (
+            db.query(EmergencyRecoveryLog)
+            .filter(EmergencyRecoveryLog.approval_request_id.in_(request_ids))
+            .order_by(EmergencyRecoveryLog.created_at.desc())
+            .all()
+        )
+        for rlog in recovery_rows:
+            recovery_map.setdefault(rlog.approval_request_id, serialize_recovery_log(rlog))
+
+    return [
+        {
+            "approval_request_id": request.id,
+            "incident_id": incident.incident_code,
+            "summary": incident.summary,
+            "affected_device": incident.affected_device,
+            "severity": incident.severity,
+            "proposed_runbook": incident.proposed_runbook,
+            "current_level": request.current_level,
+            "assigned_role": request.assigned_role,
+            "approval_status": request.approval_status,
+            "deadline": request.deadline,
+            "created_at": request.created_at,
+            "completed_at": request.completed_at,
+            "emergency_recovery": recovery_map.get(request.id),
         }
         for request, incident in results
     ]
@@ -118,18 +173,16 @@ def get_approval_details(
             detail="Approval request not found"
         )
 
-    if (
-        current_user.role != "SUPER_ADMIN"
-        and request.assigned_role != current_user.role
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="You cannot view this approval request."
-        )
-
     incident = (
         db.query(Incident)
         .filter(Incident.id == request.incident_id)
+        .first()
+    )
+
+    recovery_log = (
+        db.query(EmergencyRecoveryLog)
+        .filter(EmergencyRecoveryLog.approval_request_id == request.id)
+        .order_by(EmergencyRecoveryLog.created_at.desc())
         .first()
     )
 
@@ -146,7 +199,10 @@ def get_approval_details(
         "approval_status": request.approval_status,
         "deadline": request.deadline,
         "created_at": request.created_at,
-        "completed_at": request.completed_at
+        "completed_at": request.completed_at,
+        "emergency_recovery": (
+            serialize_recovery_log(recovery_log) if recovery_log else None
+        ),
     }
 
 
@@ -170,14 +226,6 @@ def get_approval_history(
         raise HTTPException(
             status_code=404,
             detail="Approval request not found"
-        )
-    if (
-        current_user.role != "SUPER_ADMIN"
-        and request.assigned_role != current_user.role
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="You cannot view this approval history."
         )
 
     history = (
@@ -224,11 +272,21 @@ def get_notifications(
 
     if current_user.role == "SUPER_ADMIN":
         conditions.append(
-            ApprovalNotification.recipient_role == "MANAGEMENT_TEAM"
+            ApprovalNotification.recipient_role.in_(
+                ["MANAGEMENT_TEAM", "EMERGENCY_RESPONSE_TEAM"]
+            )
         )
 
     notifications = (
-        db.query(ApprovalNotification)
+        db.query(ApprovalNotification, ApprovalRequest, Incident)
+        .join(
+            ApprovalRequest,
+            ApprovalNotification.approval_request_id == ApprovalRequest.id
+        )
+        .join(
+            Incident,
+            ApprovalRequest.incident_id == Incident.id
+        )
         .filter(or_(*conditions))
         .order_by(ApprovalNotification.created_at.desc())
         .all()
@@ -237,13 +295,19 @@ def get_notifications(
     return [
         {
             "notification_id": item.id,
+            "approval_request_id": item.approval_request_id,
+            "approval_status": req.approval_status,
+            "current_level": req.current_level,
+            "assigned_role": req.assigned_role,
+            "deadline": req.deadline,
+            "incident_id": inc.incident_code,
             "notification_type": item.notification_type,
             "recipient_role": item.recipient_role,
             "message": item.message,
             "is_read": item.is_read,
             "created_at": item.created_at
         }
-        for item in notifications
+        for item, req, inc in notifications
     ]
 
 

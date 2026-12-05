@@ -9,7 +9,8 @@ from backend.models import (
     Incident,
     IncidentHistory,
     ApprovalRequest as ApprovalRequestModel,
-    ApprovalHistory
+    ApprovalHistory,
+    RunbookExecution
 )
 
 from backend.schemas import (
@@ -125,7 +126,10 @@ def submit_decision(
             detail="No active approval request found"
         )
 
-    if approval.assigned_role != current_user.role:
+    if (
+        approval.assigned_role != current_user.role
+        and current_user.role != "SUPER_ADMIN"
+    ):
         raise HTTPException(
             status_code=403,
             detail="You are not authorized for this approval level."
@@ -147,15 +151,18 @@ def submit_decision(
 
     if payload.decision == "Approve":
         new_approval_status = "APPROVED"
-        incident_status = "Fixing"
+        incident_status = "Resolved"
         event_type = "approval_approved"
-        message = "Approval recorded."
+        message = (
+            "Approval accepted. Approved workflow completed (SIMULATED_EXECUTION) "
+            "and incident resolved."
+        )
 
     elif payload.decision == "Reject":
         new_approval_status = "REJECTED"
-        incident_status = "Needs attention"
+        incident_status = "Rejected"
         event_type = "approval_rejected"
-        message = "Repair rejected. Execution is not permitted."
+        message = "Approval rejected. Incident marked as Rejected and no repair was executed."
 
     else:
         new_approval_status = "WAITING"
@@ -165,14 +172,19 @@ def submit_decision(
 
     # Atomic conditional update prevents a second
     # approval or rejection from completing the same request.
+    update_filters = [
+        ApprovalRequestModel.id == approval.id,
+        ApprovalRequestModel.approval_status == "WAITING",
+        ApprovalRequestModel.deadline > now,
+    ]
+    if current_user.role != "SUPER_ADMIN":
+        update_filters.append(
+            ApprovalRequestModel.assigned_role == current_user.role
+        )
+
     updated = (
         db.query(ApprovalRequestModel)
-        .filter(
-            ApprovalRequestModel.id == approval.id,
-            ApprovalRequestModel.approval_status == "WAITING",
-            ApprovalRequestModel.assigned_role == current_user.role,
-            ApprovalRequestModel.deadline > now
-        )
+        .filter(*update_filters)
         .update(
             {
                 ApprovalRequestModel.approval_status:
@@ -197,6 +209,39 @@ def submit_decision(
     incident.status = incident_status
     incident.updated_at = now
 
+    if payload.decision == "Approve":
+        runbook_name = incident.proposed_runbook or "approved_recovery_workflow"
+        incident.result = (
+            f"Accepted by {current_user.username} ({current_user.role}). "
+            f"Runbook '{runbook_name}' executed in SIMULATED_EXECUTION mode "
+            "and incident resolved."
+        )
+        db.add(RunbookExecution(
+            runbook_id=runbook_name,
+            runbook_name=runbook_name,
+            incident_id=incident.id,
+            incident_code=incident.incident_code,
+            affected_device=incident.affected_device,
+            executed_by=current_user.username,
+            executed_role=current_user.role,
+            execution_mode="SIMULATED_EXECUTION",
+            execution_status="SIMULATED_COMPLETED",
+            safety_checks_passed=True,
+            verification_status="HUMAN_APPROVED_RESOLVED",
+            summary=(
+                f"Approved by {current_user.username} ({current_user.role}) "
+                f"at Level {approval.current_level}; simulated runbook "
+                f"'{runbook_name}' completed and incident resolved."
+            ),
+            details=payload.reason,
+            created_at=now
+        ))
+    elif payload.decision == "Reject":
+        incident.result = (
+            f"Rejected by {current_user.username} ({current_user.role}): "
+            f"{payload.reason}"
+        )
+
     db.add(ApprovalHistory(
         approval_request_id=approval.id,
         incident_id=incident.id,
@@ -212,6 +257,16 @@ def submit_decision(
         event_type=event_type,
         details=message
     ))
+
+    if payload.decision == "Approve":
+        db.add(IncidentHistory(
+            incident_id=incident.id,
+            event_type="incident_resolved",
+            details=(
+                f"Incident resolved after Level {approval.current_level} "
+                f"approval by {current_user.username} ({current_user.role})."
+            )
+        ))
 
     try:
         db.commit()
