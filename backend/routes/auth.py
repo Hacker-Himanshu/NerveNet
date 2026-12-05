@@ -38,7 +38,13 @@ def administrator_login(
             detail="Invalid username or password"
         )
 
-    access_token = create_access_token(user)
+    try:
+        access_token = create_access_token(user)
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
 
     return {
         "message": "Login successful",

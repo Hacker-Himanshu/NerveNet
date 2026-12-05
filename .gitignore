@@ -1,19 +1,38 @@
-# Virtual environment
-.venv/
-
-# Python cache
-__pycache__/
-*.py[cod]
-
 # Environment variables and secrets
 .env
+.env.*
+!.env.example
+.privacy_key
+*.pem
+*.key
 
-# Local databases
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# Node.js
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+
+# Database files
 *.db
+*.sqlite
 *.sqlite3
 
-# VS Code settings
+# IDE settings
 .vscode/
-# Member 4 local demo and backup files
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Backup and local demo files
 *.bak
 RUNBOOK/repair_history.jsonl

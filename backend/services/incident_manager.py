@@ -5,6 +5,11 @@ from hashlib import sha256
 from sqlalchemy.orm import Session
 
 from backend.models import Incident, IncidentHistory
+from backend.services.approval_manager import create_approval_request
+from backend.services.gemini_analyzer import (
+    analyze_incident_with_gemini,
+    is_gemini_configured,
+)
 from backend.services.incident_classifier import classify_incident
 
 
@@ -120,5 +125,30 @@ def create_or_update_incident(
 
     db.commit()
     db.refresh(incident)
+
+    # Every incident requiring human approval automatically enters Level 1
+    # of the multi-level approval hierarchy with a backend deadline.
+    if incident.approval_type == "HUMAN_APPROVAL_REQUIRED":
+        try:
+            create_approval_request(db=db, incident=incident)
+            db.refresh(incident)
+        except ValueError:
+            pass
+
+    if is_gemini_configured():
+        try:
+            ai_res = analyze_incident_with_gemini(incident, timeout_seconds=4.0)
+            db.add(IncidentHistory(
+                incident_id=incident.id,
+                event_type="gemini_ai_analysis" if ai_res.get("used_gemini") else "ai_analysis",
+                details=(
+                    f"[{ai_res.get('provider')} · {ai_res.get('model')}] "
+                    f"Root cause: {ai_res.get('root_cause')} | "
+                    f"Action: {ai_res.get('recommended_action')}"
+                ),
+            ))
+            db.commit()
+        except Exception:
+            db.rollback()
 
     return incident

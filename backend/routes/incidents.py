@@ -4,7 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import Incident, IncidentHistory
+from backend.models import EmergencyRecoveryLog, Incident, IncidentHistory
+from backend.routes.emergency_recovery import serialize_recovery_log
+from backend.services.auth_security import get_current_user, require_roles
+from backend.services.gemini_analyzer import (
+    analyze_incident_with_gemini,
+    get_gemini_status,
+)
 
 
 router = APIRouter(
@@ -34,13 +40,18 @@ def incident_to_dict(incident):
         "decision": incident.decision,
         "decision_reason": incident.decision_reason,
         "result": incident.result,
+        "first_seen": incident.first_seen,
+        "last_seen": incident.last_seen,
         "created_at": incident.created_at,
         "updated_at": incident.updated_at
     }
 
 
 @router.get("/")
-def list_incidents(db: Session = Depends(get_db)):
+def list_incidents(
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user)
+):
     incidents = (
         db.query(Incident)
         .order_by(Incident.created_at.desc())
@@ -50,10 +61,50 @@ def list_incidents(db: Session = Depends(get_db)):
     return [incident_to_dict(incident) for incident in incidents]
 
 
+@router.get("/ai/status")
+def get_ai_engine_status(
+    current_user=Depends(get_current_user),
+):
+    return get_gemini_status()
+
+
+@router.post("/{incident_code}/ai-analyze")
+def analyze_incident_with_ai(
+    incident_code: str,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    incident = (
+        db.query(Incident)
+        .filter(Incident.incident_code == incident_code)
+        .first()
+    )
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Incident not found")
+
+    analysis = analyze_incident_with_gemini(incident)
+
+    db.add(IncidentHistory(
+        incident_id=incident.id,
+        event_type="gemini_ai_analysis" if analysis.get("used_gemini") else "ai_analysis",
+        details=(
+            f"[{analysis.get('provider')}] Root cause: {analysis.get('root_cause')} | "
+            f"Recommended: {analysis.get('recommended_action')}"
+        ),
+    ))
+    db.commit()
+
+    return {
+        "incident_id": incident.incident_code,
+        **analysis,
+    }
+
+
 @router.get("/{incident_code}")
 def get_incident(
     incident_code: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user)
 ):
     incident = (
         db.query(Incident)
@@ -81,13 +132,31 @@ def get_incident(
         )
     ]
 
+    recovery_log = (
+        db.query(EmergencyRecoveryLog)
+        .filter(EmergencyRecoveryLog.incident_id == incident.id)
+        .order_by(EmergencyRecoveryLog.created_at.desc())
+        .first()
+    )
+    result["emergency_recovery"] = (
+        serialize_recovery_log(recovery_log) if recovery_log else None
+    )
+
     return result
 
 
 @router.post("/{incident_code}/investigate")
 def start_investigation(
     incident_code: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            "NETWORK_OPERATOR",
+            "SENIOR_NETWORK_ENGINEER",
+            "NETWORK_ADMINISTRATOR",
+            "SUPER_ADMIN"
+        )
+    )
 ):
     incident = (
         db.query(Incident)
@@ -113,7 +182,10 @@ def start_investigation(
     db.add(IncidentHistory(
         incident_id=incident.id,
         event_type="investigation_started",
-        details="Network administrator started investigating this incident."
+        details=(
+            f"Investigation started by {current_user.username} "
+            f"({current_user.role})."
+        )
     ))
 
     db.commit()
